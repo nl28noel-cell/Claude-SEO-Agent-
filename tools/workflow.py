@@ -53,7 +53,9 @@ import glob, html, json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import research  # noqa: E402
-DEFAULT_CLIENT = "spreewald-luftaufnahmen"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clients as CL  # noqa: E402
+DEFAULT_CLIENT = CL.LEGACY_CLIENT   # Bestandsdokumente ohne client-Feld gehören zu Spreewald (Legacy-Namensraum)
 
 
 def load_export(d):
@@ -149,7 +151,33 @@ def circumstances_changed(fp_then, opp):
     return {"changed": bool(why), "why": why}
 
 
-def actions(docs, client=DEFAULT_CLIENT):
+def actions(docs, client=None):
+    """Mandantenfähige Queue: jedes Dokument wird ausschließlich mit SEINER client_id verarbeitet (aus dem gespeicherten Job,
+    nie aus der Dashboard-Auswahl). Unbekannte Kunden oder Dokument-IDs außerhalb des Kunden-Namensraums → client_mismatch,
+    Kunden im Onboarding (read-only) → client_read_only. client = optional nur diesen Kunden liefern."""
+    groups = {}
+    for did, w in docs.items():
+        groups.setdefault(CL.client_of_doc(w, did), {})[did] = w
+    out = []
+    for c in sorted(groups):
+        if client and c != client:
+            continue
+        sub = groups[c]
+        if not CL.exists(c):
+            out += [{"doc": did, "client_id": c, "action": "client_mismatch", "why": f"{CL.MISMATCH}: unbekannte client_id", "version": w.get("_version")} for did, w in sub.items()]
+            continue
+        bad = {did for did, w in sub.items() if CL.doc_id(c, CL.opp_of_doc(w, did)) != did}
+        out += [{"doc": did, "client_id": c, "action": "client_mismatch", "why": f"{CL.MISMATCH}: Dokument-ID {did} nicht im Namensraum von {c}", "version": sub[did].get("_version")} for did in sorted(bad)]
+        ok = {did: w for did, w in sub.items() if did not in bad}
+        if CL.read_only(c):
+            out += [{"doc": did, "client_id": c, "action": "client_read_only", "why": f"{c} im Onboarding – nur lesende Prüfung, keine Jobs", "version": w.get("_version")} for did, w in sorted(ok.items())]
+            continue
+        for a in _actions_for(ok, c):
+            out.append({**a, "client_id": c, "opp_id": CL.opp_of_doc(ok.get(a["doc"]) or {}, a["doc"])})
+    return out
+
+
+def _actions_for(docs, client):
     """Was ist zu tun? Nur explizite Freigaben – nie aus dem bloßen Vorhandensein einer Opportunity.
     Erstproduktion zusätzlich nur mit freigegebener Strategie (Research-Stufe); sonst Eintrag `hold` (nicht bearbeiten).
     ON HOLD / REJECTED: keine Weiterverarbeitung (Eintrag `stopped`); ON HOLD erlaubt nur noch ausdrücklich angeforderte Research."""
@@ -189,7 +217,8 @@ def actions(docs, client=DEFAULT_CLIENT):
             if wp.get("status") == "publish_queued":
                 sys.path.insert(0, os.path.join(ROOT, "tools"))
                 import wordpress
-                g = wordpress.guard("live_update" if wp.get("mode") == "OPTIMIZE" else "publish_draft", w,
+                g = wordpress.guard("live_update" if wp.get("mode") == "OPTIMIZE" else "publish_draft", w, client=client, did=did,
+                                    target_blog_id=wordpress.cfg(client).get("blog_id"),
                                     post=(wp.get("documents") or [{}])[0].get("wp_post_id" if wp.get("mode") == "OPTIMIZE" else "draft_post_id"))
                 out.append({"doc": did, "action": "wp_publish" if g["allowed"] else "wp_publish_blocked", "reason": g["code"], "why": g["why"],
                             "test": False, "version": w.get("_version")})
@@ -609,6 +638,8 @@ def mirror(d, client=DEFAULT_CLIENT):
     if os.path.exists(chp):
         ch = json.load(open(chp, encoding="utf-8")); ids = {x["id"] for x in ch.get("changes", [])}; added = 0
         for did, w in docs.items():
+            if CL.client_of_doc(w, did) != client:
+                continue
             e = ((w.get("wordpress") or {}).get("published") or {}).get("change_entry")
             if e and e.get("id") not in ids:
                 ch["changes"].append(e); ids.add(e["id"]); added += 1
@@ -617,9 +648,12 @@ def mirror(d, client=DEFAULT_CLIENT):
             print(f"✓ {added} WordPress-Veröffentlichung(en) ins Change Log übernommen")
     items = []
     for did, w in sorted(docs.items()):
+        if CL.client_of_doc(w, did) != client:      # Spiegel strikt je Kunde – nie fremde Dokumente übernehmen
+            continue
         w = {k: v for k, v in w.items() if not k.startswith("_")}
         items.append({"id": did, **w})
     p = os.path.join(ROOT, "clients", client, "state", "workflow.json")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
     import datetime as dt
     json.dump({"_doc": "Git-Spiegel der Artifact-db-Collection 'workflow' (SSOT ist die db). Vom Agenten nach jedem Workflow-Lauf geschrieben.",
                "updated": dt.date.today().isoformat(), "items": items}, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
@@ -640,19 +674,29 @@ if __name__ == "__main__":
     elif a[0] == "preflight":
         r = preflight(a[1], "--drive-ok" in a, "--folder-ok" in a); sys.exit(0 if r["ok"] else 2)
     elif a[0] == "doc-title":
-        docs = load_export(a[1]); w = docs[a[2]]
+        docs = load_export(a[1]); w = docs[a[2]]; wc = CL.client_of_doc(w, a[2])
         try:
-            o = next((x for x in _dash(DEFAULT_CLIENT)["opportunities"] if x["id"] == a[2]), None)
+            o = next((x for x in _dash(wc)["opportunities"] if x["id"] == CL.opp_of_doc(w, a[2])), None)
         except Exception:
             o = None
         print(doc_title(w, o, a[a.index("--companion") + 1] if "--companion" in a else None))
     elif a[0] == "check-active":
-        docs = load_export(a[1]); r = check_active(docs.get(a[2]) or {})
+        docs = load_export(a[1]); w = docs.get(a[2]) or {}; r = check_active(w)
+        if "--client" in a:                    # Job-Mandant erneut validieren (vor jeder schreibenden Aktion)
+            m = CL.check_job(a[a.index("--client") + 1], w, a[2])
+            if not m["ok"]:
+                r = {"active": False, "status": "client_mismatch", "why": m["label"] + ": " + "; ".join(m["issues"])}
+            elif CL.read_only(a[a.index("--client") + 1]):
+                r = {"active": False, "status": "client_read_only", "why": "Kunde im Onboarding – keine schreibende Aktion"}
         print(json.dumps(r, ensure_ascii=False)); sys.exit(0 if r["active"] else 3)
     elif a[0] == "check-draft":
         r = check_draft(a[1], a[a.index("--opp") + 1] if "--opp" in a else None)
         print(json.dumps(r, ensure_ascii=False, indent=2)); sys.exit(0 if r["ok"] else 1)
     elif a[0] == "mirror":
-        mirror(a[1], a[a.index("--client") + 1] if "--client" in a else DEFAULT_CLIENT)
+        if "--client" in a:
+            mirror(a[1], CL.require(a[a.index("--client") + 1]))
+        else:                                   # alle Kunden, jeder in seinen eigenen State-Ordner
+            for c in CL.ids():
+                mirror(a[1], c)
     else:
         sys.exit(__doc__)

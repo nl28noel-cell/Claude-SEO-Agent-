@@ -5,7 +5,7 @@ Datenfluss:  Raw Sources (GSC/Semrush/Inventar)  →  Normalisierung/Analyse (hi
              →  Dashboard Data Layer (JSON)  →  UI (dashboard/public)
 
 Liest NIEMALS Credentials. Liest nur: clients/<slug>/client.json, state/*.json,
-data/** (CSV/JSON), data/keyword-cache.csv. Ausgabe enthält nur aggregierte SEO-Daten.
+data/** (CSV/JSON), clients/<client>/data/keyword-cache.csv (Cache je Kunde). Ausgabe enthält nur aggregierte SEO-Daten.
 
 Aufruf: python3 tools/build_dashboard_data.py [--today YYYY-MM-DD]
 """
@@ -250,7 +250,7 @@ def build_client(slug, today):
 
     # ---- Semrush (Cache + Rankings)
     cache = {}
-    for r in rcsv(os.path.join(ROOT, "data", "keyword-cache.csv")):
+    for r in rcsv(os.path.join(cdir, "data", "keyword-cache.csv")):
         if r["database"] == cfg["semrush"]["database"] and r["source"] == "semrush_phrase_these":
             cache[r["keyword"]] = r
     sem_rank = rcsv(os.path.join(cdir, cfg["semrush"]["baseline_dir"], "semrush-organic-de-2026-11-23.csv"), ";")
@@ -427,7 +427,7 @@ def build_client(slug, today):
         tasks.append({"id": f"RL-{opp}-{day}", "title": f"{label} ({len(es)} Aktionen)", "state": "completed", "date": day,
                       "detail": " · ".join(dict.fromkeys(research_log.ACTIONS[x["action"]] for x in es)), "log": {"opp": opp, "date": day}, "from_log": True})
     sources = st("sources")
-    cache_rows = rcsv(os.path.join(ROOT, "data", "keyword-cache.csv"))
+    cache_rows = rcsv(os.path.join(cdir, "data", "keyword-cache.csv"))
     sources["semrush"]["cache"] = {"entries": len(cache_rows), "no_data": sum(1 for r in cache_rows if r["status"] == "no_data"),
                                    "latest": max((r["fetched"] for r in cache_rows), default=None)}
     sources["gsc"]["rows"] = {"queries": len(q), "pages": len(pg), "query_page": len(qp), "days": len(daily), "query_date": len(qdaily)}
@@ -540,6 +540,60 @@ def build_client(slug, today):
     return out
 
 
+def build_onboarding(slug, today):
+    """Kunde im Onboarding: eigener, leerer Datenbereich – keine Kennzahlen, keine Opportunities, nur verifizierter
+    Integrationsstatus aus clients/<slug>/client.json und dem read-only Website-Inventar. Nichts aus anderen Kunden."""
+    import clients as CL
+    cdir = os.path.join(ROOT, "clients", slug)
+    cfg = jload(os.path.join(cdir, "client.json"))
+    inv_dir = os.path.join(cdir, cfg.get("website_inventory_dir") or "data/none")
+    wp_pages = jload(os.path.join(inv_dir, "wp-pages.json"), {}) or {}
+    pages = wp_pages.get("pages") or []
+    kinds = {}
+    for pg_ in pages:
+        kinds[pg_["kind"]] = kinds.get(pg_["kind"], 0) + 1
+    g, ga, sm, wf, wpc = (cfg.get(k) or {} for k in ("gsc", "ga4", "semrush", "workflow", "wordpress"))
+    def item(key, label, status, detail, action=None):
+        return {"key": key, "label": label, "status": status, "detail": detail, "action": action}
+    integrations = [
+        item("website", "Website / Domain", "verified", f"{cfg['domain']} · WordPress-Site „{cfg['name']}“ (Blog-ID {wpc.get('blog_id')})"),
+        item("wordpress", "WordPress (read-only)", "verified" if (wpc.get("read_only_check") or {}).get("role") else "open",
+             f"Rolle {(wpc.get('read_only_check') or {}).get('role') or '–'} · {len(pages)} Seiten · Yoast + Elementor Pro aktiv · Modus: nur lesend",
+             "Keine WordPress-Produktion bis zur Freigabe; Blog-ID " + ", ".join(wpc.get("excluded_blog_ids") or []) + " nie verwenden"),
+        item("gsc", "Google Search Console", "verified" if g.get("property") else "blocked", g.get("evidence") or "–", g.get("missing_permission")),
+        item("ga4", "Google Analytics 4", "verified" if ga.get("property_id") else "blocked", ga.get("evidence") or "–", ga.get("missing_permission")),
+        item("semrush", "Semrush", "budget_hold", f"Datenbank {sm.get('database')} · Projekt: {sm.get('project_id') or 'nicht geprüft'} · Keyword-Cache: leer",
+             sm.get("project_note")),
+        item("drive", "Google Drive Zielordner", "verified" if wf.get("drive_folder_id") else "awaiting_confirmation",
+             " · ".join(f"{c['path']} ({c['id']})" for c in wf.get("drive_folder_candidates") or []) or "–",
+             "Zielordner bestätigen – vorher keine Ordner/Dokumente anlegen"),
+        item("elementor", "Elementor-Vorlage", "awaiting_confirmation" if wpc.get("create_template_candidates") else "open",
+             " · ".join(f"{c['title']} ({c['id']})" for c in wpc.get("create_template_candidates") or []) or "–", "Vorlage für CREATE festlegen"),
+        item("business", "Geschäftsprofil", "draft", "Impressum + Startseite gelesen; Leistungen, Preise, Versprechen und Referenzen vor Content-Produktion verifizieren"),
+    ]
+    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    out = {
+        "meta": {"client": slug, "client_id": slug, "status": "onboarding", "built_at": now, "today": today.isoformat(),
+                 "freshness": {"gsc_data_through": None, "semrush_last_query": None, "ga4_data_through": None,
+                               "website_crawl": wp_pages.get("fetched"), "state_updated": None}},
+        "client": {"slug": slug, "client_id": slug, "name": cfg["name"], "region": cfg.get("region") or "Region nicht bestätigt",
+                   "domain": cfg["domain"], "website": cfg["website"], "mode": CL.mode(slug), "mode_note": cfg.get("mode_note"),
+                   "gsc": {"property": g.get("property")}, "verified": cfg.get("verified"), "unverified_claims": cfg.get("unverified_claims")},
+        "health": {"status": "Onboarding", "open_findings": 0, "reasons": ["Onboarding – noch keine Baseline"]},
+        "onboarding": {"integrations": integrations, "open": CL.validate(slug),
+                       "inventory": {"source": wp_pages.get("source"), "fetched": wp_pages.get("fetched"), "pages": pages, "kinds": kinds},
+                       "home": jload(os.path.join(inv_dir, "home.json"), {}) or {}},
+        "opportunities": [], "workflow": {"items": []}, "site_urls": [p_["path"] for p_ in pages],
+    }
+    # keine Kontaktdaten/Service-Account-Adressen in die veröffentlichten Daten
+    out = json.loads(re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", "[E-Mail entfernt]", json.dumps(out, ensure_ascii=False)))
+    odir = os.path.join(OUT_ROOT, slug)
+    os.makedirs(odir, exist_ok=True)
+    with open(os.path.join(odir, "dashboard.json"), "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--today", default=dt.date.today().isoformat())
@@ -551,8 +605,15 @@ def main():
     for c in idx["clients"]:
         if not c.get("active"):
             continue
+        if c.get("mode", "production") != "production":
+            out = build_onboarding(c["slug"], today)
+            clients.append({"slug": c["slug"], "client_id": c["slug"], "name": c["name"], "region": out["client"]["region"], "mode": "onboarding",
+                            "domain": out["client"]["domain"]})
+            print(f"✓ {c['slug']}: Onboarding – {len(out['onboarding']['inventory']['pages'])} Seiten inventarisiert, offen: {len(out['onboarding']['open'])}")
+            continue
         out = build_client(c["slug"], today)
-        clients.append({"slug": c["slug"], "name": c["name"], "region": out["client"]["region"]})
+        clients.append({"slug": c["slug"], "client_id": c["slug"], "name": c["name"], "region": out["client"]["region"], "mode": "production",
+                        "domain": out["client"]["domain"]})
         print(f"✓ {c['slug']}: {len(out['gsc']['queries'])} queries, {len(out['opportunities'])} opportunities, health={out['health']['status']}")
     with open(os.path.join(OUT_ROOT, "clients.json"), "w", encoding="utf-8") as f:
         json.dump({"clients": clients, "built_at": dt.datetime.now().isoformat(timespec="seconds")}, f, ensure_ascii=False)

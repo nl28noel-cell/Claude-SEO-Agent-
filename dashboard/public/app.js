@@ -730,6 +730,7 @@ function renderAdTab() {
 /* Entscheidungen werden im db-Speicher des Claude-Artifacts abgelegt (Collection "decisions", ein Dokument je Entscheidung).
    Der Agent liest sie in seiner nächsten Session (ArtifactData), verarbeitet sie und setzt agent_status = "processed".
    Keine Entscheidung löst hier eine Website-Aktion aus. Lokal (ohne Claude-Viewer) ist der Speicher nicht verfügbar. */
+const RS = { raw: {} };   // Live-Research (db „research“), alle Kunden – angewendet wird nur der gewählte Kunde
 const DB = { state: "loading", reason: "", ns: null, canWrite: false, decisions: [], fromCache: false, error: "" };
 const DEC = { implemented: ["Vollständig umgesetzt", "green"], partial: ["Teilweise umgesetzt", "green"], not_implemented: ["Noch nicht umgesetzt", "amber"], hold: ["On Hold", "amber"], reactivate: ["Reaktiviert", "blue"], wp_retry: ["WordPress-Draft erneut", "blue"], research_retry: ["Research nachholen", "blue"], approve: ["Approve", "green"], approve_override: ["Approve (Override)", "amber"], request_changes: ["Request changes", "amber"], reject: ["Reject", "red"], retry: ["Erneut versucht", "blue"] };
 const AGENT = { pending: ["Waiting for agent", "amber"], processed: ["Processed by agent", "green"], superseded: ["Test phase · superseded", ""] };
@@ -749,19 +750,22 @@ async function initDb() {
   }, err => { clearTimeout(timer); fail("error", err.code + ": " + err.message); });
   db.collection("research").onSnapshot(snap => {
     let changed = false;
-    snap.docs.forEach(d => { if (applyLiveResearch(d.id, d.data())) changed = true; });
+    RS.raw = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+    snap.docs.forEach(d => { const x = d.data(); if (clientOfDoc(x, d.id) === S.client && applyLiveResearch(oppOfDoc(x, d.id), x)) changed = true; });
     if (changed) { const k = parseHash().key; if (!WF_OPEN && !document.activeElement?.matches("textarea, input, select")) route(true); else if (k === "approvals") renderBoard(); updateBadges(); }
   }, () => { /* ohne Live-Research gilt der Git-Spiegel */ });
   db.collection("workflow").onSnapshot(snap => {
-    WF.items = Object.fromEntries(snap.docs.map(d => [d.id, { _id: d.id, ...d.data() }])); WF.live = !snap.metadata.fromCache || snap.size > 0;
+    WF.raw = Object.fromEntries(snap.docs.map(d => [d.id, { _id: d.id, ...d.data() }])); WF.live = !snap.metadata.fromCache || snap.size > 0;
+    scopeWF();
     const k = parseHash().key;
     if (k === "approvals") { renderBoard(); renderTabs(); if (WF_OPEN && !document.activeElement?.matches("textarea, input, select")) openCard(WF_OPEN); }
     if (k === "overview" && !WF_OPEN) route(true); // Command Center spiegelt den echten Workflow-Zustand (Orb, Freigaben, Blocker)
+    if ((parseHash().id || k === "opportunities") && !WF_OPEN && !document.activeElement?.matches("textarea, input, select") && !document.querySelector(".gate-dialog")) route(true); // Detailseite: Live-Status (ON HOLD/REJECT, Gates)
     document.querySelectorAll("[data-rr-opp]").forEach(el => { const o = S.d.opportunities.find(x => x.id === el.dataset.rrOpp); if (o && !el.closest("#wf-drawer")) el.outerHTML = researchActions(o, el.dataset.rrPlace); });
     updateBadges();
   }, () => { /* Board fällt auf den Git-Spiegel zurück */ });
 }
-const clientDecisions = () => DB.decisions.filter(x => x.client === S.client);
+const clientDecisions = () => DB.decisions.filter(x => (x.client_id || x.client) === S.client);
 const latestDecision = itemId => clientDecisions().find(x => x.item_id === itemId);
 function dbChanged() {
   updateBadges();
@@ -1244,7 +1248,7 @@ const RR_OPEN = ["not_started", "failed", "stale", "blocked", "missing"];
 /** Live-Research aus der Artifact-Datenbank (research/<OPP>) – vom Runner nach jedem Schritt gespeichert, unabhängig vom Git-Push.
  *  Gewinnt nur, wenn die Dossier-Version neuer ist (oder gleich, aber später aktualisiert) als der Git-Spiegel. */
 function applyLiveResearch(id, d) {
-  const o = S.d?.opportunities?.find(x => x.id === id); if (!o || !d?.dossier || d.client && d.client !== S.client) return false;
+  const o = S.d?.opportunities?.find(x => x.id === id); if (!o || !d?.dossier || clientOfDoc(d, id) !== S.client) return false;
   const cur = o.research_status || {}, v = d.version ?? d.dossier.version ?? 0, cv = cur.version ?? 0;
   if (v < cv || (v === cv && String(d.updated || "") <= String(cur.updated || "") && !cur.live)) return false;
   if (cur.live && cur.synced_at === d.synced_at) return false;
@@ -1291,10 +1295,10 @@ async function researchRetry(id) {
   const now = new Date().toISOString();
   const rr = { status: "queued", requested_at: now, components: plan.run, blocked: plan.blocked, done: [], attempt: (cur?.research_retry?.attempt || 0) + 1, research_version: r.version ?? null };
   try {
-    const ref = DB.ns.collection("workflow").doc(id);
-    if (cur) await ref.update({ research_retry: rr }); else await ref.set({ opp_id: id, title: o.name, client: S.client, schema: 1, gate1: { status: "pending" }, production: { status: "not_started" }, review: { status: "not_started" }, research_retry: rr });
+    const ref = wfRef(id);
+    if (cur) await ref.update({ research_retry: rr }); else await ref.set({ opp_id: id, title: o.name, ...clientStamp(), schema: 1, gate1: { status: "pending" }, production: { status: "not_started" }, review: { status: "not_started" }, research_retry: rr });
     const eid = `${S.client}--${id}--rr--${Date.now()}`.replace(/[^A-Za-z0-9_.~:@+-]/g, "-");
-    await DB.ns.collection("decisions").doc(eid).set({ schema: 1, client: S.client, item_id: id, item_title: o.name, gate: 0, decision: "research_retry", comment: `Nachholen: ${plan.run.join(", ")}${plan.blocked.length ? ` · nicht ausgeführt (Budget): ${plan.blocked.join(", ")}` : ""}`, decided_at: now, agent_status: "pending", agent_processed_at: null, agent_note: null });
+    await DB.ns.collection("decisions").doc(eid).set({ schema: 1, ...clientStamp(), item_id: id, item_title: o.name, gate: 0, decision: "research_retry", comment: `Nachholen: ${plan.run.join(", ")}${plan.blocked.length ? ` · nicht ausgeführt (Budget): ${plan.blocked.join(", ")}` : ""}`, decided_at: now, agent_status: "pending", agent_processed_at: null, agent_note: null });
     say("Research retry queued.");
     await wfTrigger(id, "research_retry"); say("Research retry queued. " + WF.trigger.note);
   } catch (e) { say(`Nicht gespeichert (${e.code || "error"}): ${e.message || ""}`); document.querySelectorAll(`[data-rr="${CSS.escape(id)}"]`).forEach(b => { b.disabled = false; b.textContent = "Fehlende Research nachholen"; }); }
@@ -1417,7 +1421,24 @@ const WF_COLS = [
   ["publish", "Ready for Publish", "CREATE · Gate 3 · deine Sichtprüfung"],
   ["live", "Implemented / Live · Monitoring", "umgesetzt bzw. veröffentlicht · T+14…T+90"],
 ];
-const WF = { items: {}, live: false, trigger: { state: "unknown", note: "" } };
+const WF = { items: {}, raw: {}, docIds: {}, live: false, trigger: { state: "unknown", note: "" } };
+/* ---- Mandantentrennung (client_id): die Artifact-db ist gemeinsam, jedes Dokument trägt client/client_id.
+   Spreewald (Pilot) behält seine Bestands-IDs („OPP-04“), jeder weitere Kunde nutzt „<client_id>--<OPP>“. */
+const LEGACY_CLIENT = "spreewald-luftaufnahmen";
+const clientOfDoc = (doc, did) => doc?.client_id || doc?.client || (String(did || "").includes("--") ? String(did).split("--")[0] : LEGACY_CLIENT);
+const oppOfDoc = (doc, did) => doc?.opp_id || (String(did || "").includes("--") ? String(did).split("--").slice(1).join("--") : did);
+const wfDocId = id => WF.docIds[id] || (S.client === LEGACY_CLIENT ? id : `${S.client}--${id}`);
+const wfRef = id => DB.ns.collection("workflow").doc(wfDocId(id));
+const clientStamp = () => ({ client: S.client, client_id: S.client });
+const clientReadOnly = () => (S.clients.find(c => c.slug === S.client)?.mode || "production") !== "production";
+/** Nur Dokumente des gewählten Kunden – Schlüssel = OPP-ID im Kunden-Namensraum */
+function scopeWF() {
+  WF.items = {}; WF.docIds = {};
+  for (const [did, d] of Object.entries(WF.raw)) {
+    if (clientOfDoc(d, did) !== S.client) continue;
+    const opp = oppOfDoc(d, did); WF.items[opp] = { ...d, _id: did }; WF.docIds[opp] = did;
+  }
+}
 /* Opportunity-Entscheidung: APPROVE = jeweilige Gate-Aktion · ON HOLD · REJECT. Persistiert in workflow/<id>.decision,
    auditiert in decisions (gate 0). on_hold/rejected stoppen jede automatische Weiterverarbeitung (tools/workflow.py, wordpress.guard). */
 const DECISION = { active: ["Active", ""], on_hold: ["On Hold", "amber"], rejected: ["Rejected", "red"] };
@@ -1689,7 +1710,7 @@ async function wfAct(act, c) {
   const msg = (["hold", "reject"].includes(act) ? $("#wf-decide [data-msg]") : act === "reactivate" ? $("#wf-decision [data-msg]") : null) || $("#wf-panel-body .wf-action:not(.dec-bar) [data-msg]") || $("#wf-panel-body [data-msg]"), id = c.id, o = c.o, now = new Date().toISOString();
   const say = t => { if (msg) msg.textContent = t; };
   if (!(DB.state === "ready" && DB.canWrite)) return say("Speichern ist in dieser Ansicht nicht möglich.");
-  const ref = DB.ns.collection("workflow").doc(id), cur = WF.items[id];
+  const ref = wfRef(id), cur = WF.items[id];
   let patch, ev;
   if (["hold", "reject", "reactivate"].includes(act)) {
     const prev = cur?.decision || {}, hist = [...(prev.history || []), ...(prev.status ? [{ status: prev.status, at: prev.at || null, reason: prev.reason || null }] : [])];
@@ -1769,9 +1790,9 @@ async function wfAct(act, c) {
   } else if (act === "retrigger") { say("Stoße Agentenlauf an…"); await wfTrigger(id, "retrigger"); return say(WF.trigger.note); }
   say("Speichere…"); $("#wf-panel-body").querySelectorAll("[data-act]").forEach(b => b.disabled = true);
   try {
-    if (cur) await ref.update(patch); else await ref.set({ opp_id: id, title: o.name, client: S.client, schema: 1, ...patch });
+    if (cur) await ref.update(patch); else await ref.set({ opp_id: id, title: o.name, ...clientStamp(), schema: 1, ...patch });
     const eid = `${S.client}--${id}--g${ev.gate}--${Date.now()}`.replace(/[^A-Za-z0-9_.~:@+-]/g, "-");
-    await DB.ns.collection("decisions").doc(eid).set({ schema: 1, client: S.client, item_id: id, item_title: o.name, gate: ev.gate, decision: ev.decision, comment: ev.comment, decided_at: now, agent_status: "pending", agent_processed_at: null, agent_note: act === "final" ? "Gate 2 – WordPress-Draft wird vorbereitet (kein Publishing)" : null });
+    await DB.ns.collection("decisions").doc(eid).set({ schema: 1, ...clientStamp(), item_id: id, item_title: o.name, gate: ev.gate, decision: ev.decision, comment: ev.comment, decided_at: now, agent_status: "pending", agent_processed_at: null, agent_note: act === "final" ? "Gate 2 – WordPress-Draft wird vorbereitet (kein Publishing)" : null });
     say("Gespeichert.");
     if (["impl_done", "impl_partial", "impl_not"].includes(act)) { WF.items[id] = { ...(WF.items[id] || { opp_id: id }), ...patch };
       if (act !== "impl_not") { await wfTrigger(id, "verify"); say("Gespeichert – Agent prüft die Live-Seite nur lesend. " + WF.trigger.note); } else say("Gespeichert.");
@@ -1790,12 +1811,13 @@ async function wfTrigger(id, act) {
     const lt = await mcp.listTools(srv).catch(() => null);
     const has = lt?.servers?.some(s => s.server === srv && s.tools.some(t => t.name === "fire_trigger"));
     if (!has) throw { code: "not_available", message: "fire_trigger in dieser Ansicht nicht verfügbar" };
-    await mcp.callTool(srv, "fire_trigger", { trigger_id: tid, text: `Workflow-Aktion „${act}“ für ${id} im Artifact (Zeitpunkt ${new Date().toISOString()}).` }, { cache: false });
+    if (clientReadOnly()) throw { code: "client_read_only", message: "Kunde im Onboarding – keine Jobs" };
+    await mcp.callTool(srv, "fire_trigger", { trigger_id: tid, text: `Workflow-Aktion „${act}“ für ${id} (client_id ${S.client}, db-Dokument ${wfDocId(id)}) im Artifact (Zeitpunkt ${new Date().toISOString()}).` }, { cache: false });
     result = "Agentenlauf angestoßen"; WF.trigger = { state: "ok", note: "Claude wurde angestoßen und verarbeitet die Freigabe." };
   } catch (e) {
     result = "nicht angestoßen (" + (e.code || "error") + ")"; WF.trigger = { state: "off", note: "Kein automatischer Anstoß möglich – Status bleibt „Waiting for agent“ und wird beim nächsten Agentenlauf verarbeitet." };
   }
-  try { await DB.ns.collection("workflow").doc(id).update({ trigger: { requested_at: new Date().toISOString(), result } }); } catch (e) { /* Status bleibt ohne Trigger-Vermerk korrekt */ }
+  try { await wfRef(id).update({ trigger: { requested_at: new Date().toISOString(), result, client_id: S.client } }); } catch (e) { /* Status bleibt ohne Trigger-Vermerk korrekt */ }
 }
 
 function renderStoreNotice() {
@@ -1957,7 +1979,7 @@ function route(keepScroll = false) {
   if (location.hash.startsWith("#/")) { history.replaceState(null, "", "#" + (r.id ? "opp-" + r.id : r.key)); }
   document.querySelectorAll("#nav a").forEach(a => { const on = a.dataset.route === r.key; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   $("#crumbs").innerHTML = `${esc(S.d.client.name)} / ${r.id ? `<a href="#opportunities">${esc(TITLES[r.key])}</a> / <b>${esc(r.id)}</b>` : `<b>${esc(TITLES[r.key])}</b>`}`;
-  try { (r.id ? pages.opportunity(r.id) : pages[r.key]()); }
+  try { if (S.d.meta?.status === "onboarding") view().innerHTML = onboardingView(r.id ? "opportunities" : r.key); else (r.id ? pages.opportunity(r.id) : pages[r.key]()); }
   catch (e) { console.error(e); view().innerHTML = `<div class="card empty">This view failed to render: ${esc(e.message)}</div>`; }
   wrapTables();
   if (!keepScroll) window.scrollTo(0, 0);
@@ -1994,14 +2016,85 @@ function freshPanel() {
 }
 /* ------------------------------------------------------------ load */
 async function load(slug) {
+  if (!S.clients.some(c => c.slug === slug)) slug = S.clients[0].slug;       // nie einen unbekannten Kunden laden
   const r = await fetch(`data/${slug}/dashboard.json`, { cache: "no-store" });
   if (!r.ok) throw new Error(`dashboard.json for ${slug}: HTTP ${r.status}`);
-  S.d = await r.json(); S.client = slug;
-  $("#client-region").textContent = S.d.client.region;
+  const d = await r.json();
+  if ((d.meta?.client_id || d.meta?.client) !== slug) throw new Error(`Datenbereich gehört nicht zu ${slug}`);   // Isolation absichern
+  S.d = d; S.client = slug; S.ui = {};
+  try { localStorage.setItem("semsharks.client", slug); } catch (e) { /* ohne Speicher: Auswahl gilt für diese Sitzung */ }
+  const u = new URL(location.href); if (u.searchParams.get("client") !== slug) { u.searchParams.set("client", slug); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+  scopeWF();
+  Object.entries(RS.raw).forEach(([did, x]) => { if (clientOfDoc(x, did) === slug) applyLiveResearch(oppOfDoc(x, did), x); });
+  renderClientMenu();
   $("#nav-findings").textContent = S.d.health.open_findings || "";
-  $("#topbar-right").innerHTML = freshTopbar() + chip(S.d.health.status, { Healthy: "green", Attention: "amber", Critical: "red" }[S.d.health.status], true);
+  $("#topbar-right").innerHTML = freshTopbar() + chip(S.d.health.status, { Healthy: "green", Attention: "amber", Critical: "red", Onboarding: "amber" }[S.d.health.status], true);
   updateBadges();
   route();
+}
+/* ---- Account-Switcher oben links */
+const initials = n => String(n || "?").replace(/[^A-Za-zÄÖÜäöü0-9 -]/g, "").split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+function renderClientMenu() {
+  const c = S.clients.find(x => x.slug === S.client) || {}, idx = S.clients.findIndex(x => x.slug === S.client);
+  $("#client-av").textContent = initials(c.name); $("#client-av").className = "acct-av c" + (idx % 3);
+  $("#client-name").textContent = c.name || S.client;
+  $("#client-region").textContent = c.mode === "onboarding" ? "Onboarding · " + (c.domain || "") : (S.d?.client?.region || c.region || "");
+  $("#client-pop").innerHTML = S.clients.map((x, i) => `<button type="button" class="acct-opt" role="option" data-client="${esc(x.slug)}" aria-selected="${x.slug === S.client}">
+      <span class="acct-av c${i % 3}" aria-hidden="true">${esc(initials(x.name))}</span>
+      <span class="acct-txt"><b>${esc(x.name)}</b><small><span class="acct-mode ${x.mode === "onboarding" ? "onb" : "prod"}">${x.mode === "onboarding" ? "Onboarding" : "Live"}</span>${esc(x.domain || "")}</small></span>
+      ${x.slug === S.client ? `<span class="acct-check" aria-hidden="true">✓</span>` : ""}</button>`).join("")
+    + `<div class="acct-foot">Alle Ansichten zeigen nur Daten des gewählten Kunden.</div>`;
+}
+function toggleClientMenu(open) {
+  const pop = $("#client-pop"), btn = $("#client-btn"); if (!pop) return;
+  open = open ?? pop.hidden; pop.hidden = !open; btn.setAttribute("aria-expanded", String(open));
+  if (open) (pop.querySelector('[aria-selected="true"]') || pop.querySelector(".acct-opt"))?.focus();
+}
+function switchClient(slug) {
+  toggleClientMenu(false);
+  if (slug === S.client) return;
+  closeCard?.(); WF_OPEN = null;
+  location.hash = location.hash.startsWith("#opp-") ? "#opportunities" : (location.hash || "#overview");   // OPP-IDs gelten nur je Kunde
+  load(slug).catch(e => { view().innerHTML = `<div class="card empty">Kunde konnte nicht geladen werden: ${esc(e.message)}</div>`; });
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("#client-btn")) { toggleClientMenu(); return; }
+  const o = e.target.closest("[data-client]"); if (o) { switchClient(o.dataset.client); return; }
+  if (!e.target.closest("#client-menu")) toggleClientMenu(false);
+});
+document.addEventListener("keydown", e => {
+  if (!e.target.closest?.("#client-menu")) return;
+  const opts = [...document.querySelectorAll("#client-pop .acct-opt")], i = opts.indexOf(document.activeElement);
+  if (e.key === "Escape") { toggleClientMenu(false); $("#client-btn").focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if ($("#client-pop").hidden) toggleClientMenu(true); else opts[(i + (e.key === "ArrowDown" ? 1 : opts.length - 1)) % opts.length]?.focus(); }
+});
+/* ---- Onboarding-Kunde: eigener, leerer Datenbereich – jede Ansicht zeigt den echten Status statt fremder oder erfundener Daten */
+const ONB_ST = { verified: ["Verifiziert", "green"], blocked: ["Zugriff fehlt", "red"], awaiting_confirmation: ["Bestätigung nötig", "amber"], budget_hold: ["Budget Hold", ""], draft: ["Entwurf", "amber"], open: ["Offen", "amber"] };
+const ONB_PAGE = { performance: ["gsc", "Performance (GSC)"], analytics: ["ga4", "Analytics (GA4)"], ads: [null, "Google Ads"], opportunities: [null, "Opportunities"], approvals: [null, "Workflow / Approvals"],
+  changes: [null, "Changes & Impact"], activity: [null, "Agent Activity"], findings: [null, "Findings"], local: [null, "Local SEO"], market: ["semrush", "Market Opportunities"], funnel: ["gsc", "Search → Business"], "research-log": [null, "Research Log"] };
+function onboardingView(key) {
+  const o = S.d.onboarding, c = S.d.client, it = o.integrations;
+  const card = i => `<div class="onb-item"><h3>${esc(i.label)} ${chip(...(ONB_ST[i.status] || [i.status, ""]), true)}</h3><p>${esc(i.detail || "–")}</p>${i.action ? `<p class="act">→ ${esc(i.action)}</p>` : ""}</div>`;
+  const head = `<div class="callout amber"><b>${esc(c.name)} · Onboarding (read-only)</b><div class="s mt">${esc(c.mode_note || "")}</div></div>`;
+  if (key === "overview" || key === "sources") {
+    const inv = o.inventory, kinds = inv.kinds || {};
+    const KL = { home: "Startseite", service: "Leistungsseiten", local_service: "Ortsseiten", ads_landingpage: "Ads-Landingpages", legal_contact: "Kontakt/Recht" };
+    return `${head}
+      <div class="kpis k4 mt">${[["Seiten inventarisiert", inv.pages.length], ["Integrationen verifiziert", it.filter(i => i.status === "verified").length + " / " + it.length], ["Offene Freigaben", 0], ["Opportunities", 0]].map(([l, v]) => kpi(l, esc(v), "")).join("")}</div>
+      <div class="card mt"><div class="card-h"><div><h2>Integrationen</h2><div class="hint">Nur geprüfte Werte – Unbestätigtes bleibt offen, nichts wird geraten.</div></div></div><div class="card-b"><div class="onb-grid">${it.map(card).join("")}</div></div></div>
+      <div class="grid mt"><div class="card"><div class="card-h"><div><h2>Website-Inventar</h2><div class="hint">${esc(inv.source || "")} · ${fmtDate(inv.fetched)}</div></div></div><div class="card-b">
+        <div class="row">${Object.entries(kinds).map(([k, n]) => chip(`${KL[k] || k}: ${n}`, "", true)).join("")}</div>
+        <table class="mt"><thead><tr><th>Seite</th><th>Typ</th><th>Geändert</th></tr></thead><tbody>${inv.pages.map(p => `<tr><td><a href="${esc(c.website.replace(/\/$/, "") + p.path)}" target="_blank" rel="noopener">${esc(p.title)}</a><div class="mini">${esc(p.path)}</div></td><td>${esc(KL[p.kind] || p.kind)}</td><td>${fmtDate(p.modified)}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="card"><div class="card-h"><div><h2>Geschäftskontext (verifiziert)</h2><div class="hint">Leistungen, Preise, Versprechen und Referenzen vor der Content-Produktion bestätigen</div></div></div><div class="card-b">
+        ${Object.entries(c.verified || {}).map(([k, v]) => `<p><b>${esc({ domain: "Domain", company: "Unternehmen", services: "Leistungen" }[k] || k)}:</b> ${esc(v)}</p>`).join("")}
+        ${(c.unverified_claims || []).length ? `<div class="callout amber mt"><b>Nicht verwenden, bis bestätigt</b>${(c.unverified_claims || []).map(x => `<div class="s">${esc(x)}</div>`).join("")}</div>` : ""}
+        <h3 class="mt">Startseite – Überschriften</h3><ul class="list">${(o.home.headings || []).slice(0, 14).map(([t, h]) => `<li><span class="mini">${esc(t.toUpperCase())}</span> ${esc(h)}</li>`).join("")}</ul></div></div></div>`;
+  }
+  const [need, title] = ONB_PAGE[key] || [null, TITLES[key] || key];
+  const dep = need ? it.find(i => i.key === need) : null;
+  return `${head}<div class="card mt empty"><h2>${esc(title)}</h2><p>Für ${esc(c.name)} liegen hier noch keine Daten vor – der Kunde ist im Onboarding und hat einen eigenen, leeren Datenbereich.</p>
+    ${dep ? `<p>Voraussetzung: <b>${esc(dep.label)}</b> ${chip(...(ONB_ST[dep.status] || [dep.status, ""]), true)}${dep.action ? `<br><span class="s">→ ${esc(dep.action)}</span>` : ""}</p>` : `<p class="s">Erste Einträge entstehen nach der Baseline (Phase B) und nach ausdrücklicher Freigabe.</p>`}
+    <p><a href="#overview">Onboarding-Status ansehen →</a></p></div>`;
 }
 let _rz; addEventListener("resize", () => { clearTimeout(_rz); _rz = setTimeout(() => document.querySelectorAll("[id]").forEach(el => { if (el._chart) chartInto(el.id, el._chart); }), 150); });
 (async function init() {
@@ -2009,10 +2102,9 @@ let _rz; addEventListener("resize", () => { clearTimeout(_rz); _rz = setTimeout(
     const r = await fetch("data/clients.json", { cache: "no-store" });
     if (!r.ok) throw new Error("data/clients.json missing – run the build first (python3 dashboard/serve.py).");
     S.clients = (await r.json()).clients;
-    const sel = $("#client-switch");
-    sel.innerHTML = S.clients.map(c => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
-    sel.addEventListener("change", () => load(sel.value));
-    await load(S.clients[0].slug);
+    let saved = new URL(location.href).searchParams.get("client");
+    if (!saved) { try { saved = localStorage.getItem("semsharks.client"); } catch (e) { saved = null; } }
+    await load(S.clients.some(c => c.slug === saved) ? saved : S.clients[0].slug);
     addEventListener("hashchange", () => route());
   } catch (e) { console.error(e); view().innerHTML = `<div class="card empty">Could not load dashboard data: ${esc(e.message)}</div>`; }
   initDb();

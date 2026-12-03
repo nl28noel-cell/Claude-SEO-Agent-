@@ -6,18 +6,24 @@ Kandidaten gegen den Cache geprüft; nur fehlende oder veraltete Keywords gehen
 an die API. Auch "keine Daten"-Antworten werden gespeichert (kosten 0 Units,
 müssen aber nicht erneut geprüft werden).
 
-Cache-Datei: data/keyword-cache.csv  (eine Zeile pro keyword+database+quelle)
+Cache-Datei je Kunde: clients/<client_id>/data/keyword-cache.csv  (eine Zeile pro keyword+database+quelle).
+Mandantentrennung: jede Funktion braucht die client_id – es gibt keinen Standardkunden.
 
 CLI:
-  python3 tools/keyword_cache.py missing de 90 "kw1;kw2;kw3"   -> gibt nur ungecachte/alte Keywords aus
-  python3 tools/keyword_cache.py import de semrush_phrase_these 2026-11-23 file.csv
-  python3 tools/keyword_cache.py nodata de 2026-11-23 "kw1;kw2"
-  python3 tools/keyword_cache.py stats
+  python3 tools/keyword_cache.py --client <id> missing de 90 "kw1;kw2;kw3"   -> gibt nur ungecachte/alte Keywords aus
+  python3 tools/keyword_cache.py --client <id> import de semrush_phrase_these 2026-11-23 file.csv
+  python3 tools/keyword_cache.py --client <id> nodata de 2026-11-23 "kw1;kw2"
+  python3 tools/keyword_cache.py --client <id> stats
 """
 import csv, datetime as dt, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = os.path.join(ROOT, "data", "keyword-cache.csv")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clients  # noqa: E402
+
+
+def cache_file(client):
+    return clients.path(client, "data", "keyword-cache.csv")
 FIELDS = ["keyword", "database", "source", "fetched", "volume", "cpc", "competition", "kd", "intent", "status"]
 
 
@@ -25,24 +31,26 @@ def norm(k):
     return " ".join(k.strip().lower().split())
 
 
-def load():
-    if not os.path.exists(CACHE):
+def load(client):
+    f_ = cache_file(client)
+    if not os.path.exists(f_):
         return {}
-    with open(CACHE, newline="") as f:
+    with open(f_, newline="") as f:
         return {(r["keyword"], r["database"], r["source"]): r for r in csv.DictReader(f)}
 
 
-def save(rows):
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    with open(CACHE, "w", newline="") as f:
+def save(client, rows):
+    f_ = cache_file(client)
+    os.makedirs(os.path.dirname(f_), exist_ok=True)
+    with open(f_, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
         for k in sorted(rows):
             w.writerow(rows[k])
 
 
-def missing(db, max_age_days, keywords, source="semrush_phrase_these"):
-    c, today = load(), dt.date.today()
+def missing(client, db, max_age_days, keywords, source="semrush_phrase_these"):
+    c, today = load(client), dt.date.today()
     out = []
     for k in keywords:
         r = c.get((norm(k), db, source))
@@ -51,8 +59,8 @@ def missing(db, max_age_days, keywords, source="semrush_phrase_these"):
     return sorted(set(out))
 
 
-def import_semrush(db, source, fetched, path):
-    c = load()
+def import_semrush(client, db, source, fetched, path):
+    c = load(client)
     with open(path, newline="") as f:
         for r in csv.DictReader(f, delimiter=";"):
             k = norm(r["Keyword"])
@@ -63,25 +71,29 @@ def import_semrush(db, source, fetched, path):
                 "kd": r.get("KD", r.get("Keyword Difficulty", r.get("Keyword Difficulty Index", ""))),
                 "intent": r.get("Intent", r.get("Intents", "")), "status": "ok",
             }
-    save(c)
+    save(client, c)
 
 
-def mark_nodata(db, fetched, keywords, source="semrush_phrase_these"):
-    c = load()
+def mark_nodata(client, db, fetched, keywords, source="semrush_phrase_these"):
+    c = load(client)
     for k in keywords:
         k = norm(k)
         c[(k, db, source)] = dict.fromkeys(FIELDS, "") | {"keyword": k, "database": db, "source": source, "fetched": fetched, "status": "no_data"}
-    save(c)
+    save(client, c)
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1]
+    a = sys.argv[1:]
+    if "--client" not in a:
+        sys.exit("--client <client_id> fehlt – kein Standardkunde (Mandantentrennung)")
+    client = clients.require(a[a.index("--client") + 1]); del a[a.index("--client"):a.index("--client") + 2]
+    cmd = a[0]
     if cmd == "missing":
-        print(";".join(missing(sys.argv[2], int(sys.argv[3]), sys.argv[4].split(";"))))
+        print(";".join(missing(client, a[1], int(a[2]), a[3].split(";"))))
     elif cmd == "import":
-        import_semrush(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+        import_semrush(client, a[1], a[2], a[3], a[4])
     elif cmd == "nodata":
-        mark_nodata(sys.argv[2], sys.argv[3], sys.argv[4].split(";"))
+        mark_nodata(client, a[1], a[2], a[3].split(";"))
     elif cmd == "stats":
-        c = load()
-        print(f"{len(c)} Einträge, davon no_data: {sum(1 for r in c.values() if r['status']=='no_data')}")
+        c = load(client)
+        print(f"{client}: {len(c)} Einträge, davon no_data: {sum(1 for r in c.values() if r['status']=='no_data')}")

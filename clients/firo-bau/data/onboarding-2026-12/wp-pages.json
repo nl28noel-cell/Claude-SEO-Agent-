@@ -1,0 +1,360 @@
+{
+ "client_id": "firo-bau",
+ "source": "WordPress.com-Konnektor (Jetpack), wpcom-mcp-pages-list status publish/draft/private, nur lesend",
+ "fetched": "2026-12-03",
+ "blog_id": "253885978",
+ "pages": [
+  {
+   "id": 3713,
+   "path": "/zip-screen-brandenburg-senkrechtmarkise-zipscreen-nach-mass/",
+   "title": "Zip-Screens Brandenburg",
+   "modified": "2026-10-07",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3704,
+   "path": "/markise-einbauen-lassen-vetschau-markisenmontage/",
+   "title": "Markisen Vetschau",
+   "modified": "2026-08-28",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3698,
+   "path": "/markise-einbauen-lassen-beeskow-markisenmontage/",
+   "title": "Markisen Beeskow",
+   "modified": "2026-08-21",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3669,
+   "path": "/markise-einbauen-lassen-luebbenau-markisenmontage/",
+   "title": "Markisen Lübbenau",
+   "modified": "2026-07-24",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3664,
+   "path": "/markise-einbauen-lassen-cottbus-markisenmontage/",
+   "title": "Markisen Cottbus",
+   "modified": "2026-07-24",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3649,
+   "path": "/markise-einbauen-lassen-koenigs-wusterhausen-markisenmontage/",
+   "title": "Markisen königs Wusterhausen",
+   "modified": "2026-06-26",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3641,
+   "path": "/markise-einbauen-lassen-luebben-markisenmontage/",
+   "title": "Markisen Lübben",
+   "modified": "2026-06-27",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3613,
+   "path": "/markise-einbauen-lassen-markisen-montage-nach-mass-brandenburg/",
+   "title": "Markisen",
+   "modified": "2026-05-21",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3534,
+   "path": "/markise-einbauen-lassen-ads/",
+   "title": "Ads: Markisen",
+   "modified": "2026-04-24",
+   "status": "publish",
+   "kind": "ads_landingpage"
+  },
+  {
+   "id": 3458,
+   "path": "/haustuerkonfigurator-haustuer-online-konfigurieren/",
+   "title": "Haustürkonfigurator",
+   "modified": "2026-05-11",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3425,
+   "path": "/rollladen-reparatur-ads/",
+   "title": "Ads: Rollladenreparatur",
+   "modified": "2026-04-02",
+   "status": "publish",
+   "kind": "ads_landingpage"
+  },
+  {
+   "id": 3405,
+   "path": "/rollladen-sanierung-ads/",
+   "title": "Ads – Rollladensanierung",
+   "modified": "2026-04-02",
+   "status": "publish",
+   "kind": "ads_landingpage"
+  },
+  {
+   "id": 3342,
+   "path": "/rollladen-erneuern-rollladensanierung-vetschau/",
+   "title": "Rollladensanierung Vetschau",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3337,
+   "path": "/rollladen-erneuern-rollladensanierung-luebbenau/",
+   "title": "Rollladensanierung Lübbenau",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3332,
+   "path": "/rollladen-erneuern-rollladensanierung-luebben/",
+   "title": "Rollladensanierung Lübben",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3326,
+   "path": "/rollladen-erneuern-rollladensanierung-koenigs-wusterhausen/",
+   "title": "Rollladensanierung Königs Wusterhausen",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3315,
+   "path": "/rollladen-erneuern-rollladensanierung-cottbus/",
+   "title": "Rollladensanierung Cottbus",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3307,
+   "path": "/rollladen-erneuern-rollladensanierung-beeskow/",
+   "title": "Rollladensanierung Beeskow",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3302,
+   "path": "/rollladen-reparatur-vetschau/",
+   "title": "Rollladenreparatur Vetschau",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3290,
+   "path": "/rollladen-reparatur-luebbenau/",
+   "title": "Rollladenreparatur Lübbenau",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3285,
+   "path": "/rollladen-reparatur-luebben-spreewald/",
+   "title": "Rollladenreparatur in Lübben",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3280,
+   "path": "/rollladen-reparatur-koenigs-wusterhausen/",
+   "title": "Rollladenreparatur Königs Wusterhausen",
+   "modified": "2026-03-19",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3265,
+   "path": "/rollladen-reparatur-cottbus/",
+   "title": "Rollladenreparatur Cottbus",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3254,
+   "path": "/rollladen-reparatur-beeskow/",
+   "title": "Rollladenreparatur Beeskow",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3243,
+   "path": "/fenster-bau-luebben/",
+   "title": "Fensterbau Lübben",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3238,
+   "path": "/fenster-bau-koenigs-wusterhausen/",
+   "title": "Fensterbau Königs Wusterhausen",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3233,
+   "path": "/fenster-bau-vetschau/",
+   "title": "Fensterbau Vetschau",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3228,
+   "path": "/fenster-bau-luebbenau/",
+   "title": "Fensterbau Lübbenau",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3211,
+   "path": "/fenster-bau-cottbus/",
+   "title": "Fensterbau Cottbus",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3203,
+   "path": "/fenster-bau-beeskow/",
+   "title": "Fensterbau Beeskow",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "local_service"
+  },
+  {
+   "id": 3160,
+   "path": "/wintergarten-komplettangebot-berlin-brandenburg/",
+   "title": "Wintergarten",
+   "modified": "2026-03-13",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3143,
+   "path": "/kaltwintergarten-brandenburg-sommergarten/",
+   "title": "Kaltwintergarten",
+   "modified": "2026-03-13",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3132,
+   "path": "/terrassenueberdachung-brandenburg/",
+   "title": "Terrassenüberdachungen",
+   "modified": "2026-03-13",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3117,
+   "path": "/rollladen-erneuern-rollladensanierung/",
+   "title": "Rollladensanierung",
+   "modified": "2026-03-13",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3108,
+   "path": "/rollladen-reparatur-brandenburg/",
+   "title": "Rollladenreparatur",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3101,
+   "path": "/rollladen-montage-brandenburg/",
+   "title": "Rollladenbau",
+   "modified": "2026-04-08",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3075,
+   "path": "/aussenjalousie-raffstore-nach-mass-brandenburg/",
+   "title": "Raffstores",
+   "modified": "2026-03-13",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 3061,
+   "path": "/tueren-bau-einbruchschutz-brandenburg/",
+   "title": "Türenbau",
+   "modified": "2026-04-06",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 2250,
+   "path": "/rollladen-bau-nach-mass-ads/",
+   "title": "Ads – Rollladenbau",
+   "modified": "2026-04-01",
+   "status": "publish",
+   "kind": "ads_landingpage"
+  },
+  {
+   "id": 2104,
+   "path": "/datenschutzerklaerung/",
+   "title": "Datenschutzerklärung",
+   "modified": "2026-04-07",
+   "status": "publish",
+   "kind": "legal_contact"
+  },
+  {
+   "id": 2096,
+   "path": "/impressum/",
+   "title": "Impressum",
+   "modified": "2026-04-07",
+   "status": "publish",
+   "kind": "legal_contact"
+  },
+  {
+   "id": 1768,
+   "path": "/fenster-bau-brandenburg/",
+   "title": "Fensterbau",
+   "modified": "2026-03-14",
+   "status": "publish",
+   "kind": "service"
+  },
+  {
+   "id": 1529,
+   "path": "/kontakt/",
+   "title": "Kontakt",
+   "modified": "2026-04-07",
+   "status": "publish",
+   "kind": "legal_contact"
+  },
+  {
+   "id": 1295,
+   "path": "/",
+   "title": "Startseite",
+   "modified": "2026-10-07",
+   "status": "publish",
+   "kind": "home"
+  }
+ ]
+}

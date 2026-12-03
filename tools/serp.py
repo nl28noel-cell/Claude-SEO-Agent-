@@ -5,12 +5,14 @@ Ablauf je Opportunity (docs/research-strategy.md):
   1. plan   → welche Keywords brauchen eine SERP? (Primary zuerst; Secondary nur bei möglicherweise anderem Intent;
               ähnliche Keywords zusammengefasst; frischer Cache = keine Abfrage) + Kosten + Budget-Urteil
   2. Abfrage über den Semrush-Konnektor (nur bei Urteil "run"): execute_report phrase_organic, database de, display_limit 10
-  3. ingest → Ergebnis in den Cache (data/serp-cache/<db>/<key>.json), Units verbuchen (config/semrush_budget.json + Log)
+  3. ingest → Ergebnis in den Cache des Kunden (clients/<client_id>/data/serp-cache/<db>/<key>.json), Units verbuchen
+             (globaler Kontostand config/semrush_budget.json + Ledger data/semrush-usage-ledger.csv mit client_id und run_id)
   4. Ranking-URLs mit tools/page_profile.py abrufen → Dossier C/D/E/I aktualisieren (SERP competitors ≠ Research competitors)
 
     python3 tools/serp.py plan   <client> <OPP>                          -> Plan als JSON (führt NICHTS aus)
-    python3 tools/serp.py ingest <keyword> <datei.csv|json> [--units N] [--db de] --client <c> --opp <OPP>  -> Cache, Rohdaten, Budget, Research Log
-    python3 tools/serp.py show   <keyword> [--db de]                     -> Cache-Eintrag
+    python3 tools/serp.py ingest <keyword> <datei.csv|json> [--units N] [--db de] --client <c> --opp <OPP> [--run <run_id>]  -> Cache, Rohdaten, Budget, Research Log
+    python3 tools/serp.py show   <keyword> --client <c> [--db de]        -> Cache-Eintrag des Kunden
+    python3 tools/serp.py usage  [--client <c>] [--run <run_id>]         -> Verbrauch global / je Kunde / je Research-Lauf + Holds
     python3 tools/serp.py cost   <anzahl_keywords> [--lines 10]          -> Kostenrechnung
     python3 tools/serp.py set-balance <units>                            -> Kontostand nach Aufladung/Abgleich setzen
     python3 tools/serp.py no-units                                       -> Konnektor meldete no_api_units → Kontostand 0
@@ -23,7 +25,15 @@ import csv, datetime as dt, json, os, re, sys, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUDGET = os.path.join(ROOT, "config", "semrush_budget.json")
-CACHE = os.path.join(ROOT, "data", "serp-cache")
+LEDGER = os.path.join(ROOT, "data", "semrush-usage-ledger.csv")
+LEDGER_FIELDS = ["date", "client_id", "run_id", "opp", "report", "database", "keyword", "lines", "units"]
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import clients  # noqa: E402
+
+
+def cache_dir(client):
+    """SERP-Cache strikt je Kunde – ein Kunde liest nie den Cache eines anderen."""
+    return clients.path(client, "data", "serp-cache")
 STOP = {"mit", "per", "fuer", "der", "die", "das", "und", "von", "in", "im", "zur", "zum", "einer", "eine", "ein"}
 
 
@@ -50,19 +60,62 @@ def norm(kw):
     return " ".join(sorted(toks))
 
 
-def cache_path(kw, db="de"):
-    return os.path.join(CACHE, db, re.sub(r"[^a-z0-9]+", "-", norm(kw)).strip("-") + ".json")
+def cache_path(kw, db="de", client=None):
+    return os.path.join(cache_dir(client), db, re.sub(r"[^a-z0-9]+", "-", norm(kw)).strip("-") + ".json")
 
 
-def cached(kw, db="de", ttl_days=None):
-    """Frischer Cache-Eintrag oder None."""
-    p = cache_path(kw, db)
+def cached(kw, db="de", ttl_days=None, client=None):
+    """Frischer Cache-Eintrag des Kunden oder None."""
+    p = cache_path(kw, db, client)
     if not os.path.exists(p):
         return None
     c = json.load(open(p, encoding="utf-8"))
     ttl = ttl_days if ttl_days is not None else budget()["serp"]["cache_ttl_days"]
     age = (dt.date.today() - dt.date.fromisoformat(c["fetched"][:10])).days
     return {**c, "age_days": age} if age <= ttl else None
+
+
+def db_of(client):
+    return (clients.cfg(client).get("semrush") or {}).get("database") or budget()["serp"]["database"]
+
+
+def ledger(client=None, run=None):
+    if not os.path.exists(LEDGER):
+        return []
+    rows = list(csv.DictReader(open(LEDGER, encoding="utf-8")))
+    return [r for r in rows if (client is None or r["client_id"] == client) and (run is None or r["run_id"] == run)]
+
+
+def usage(client=None, run=None, month=None):
+    """Verbrauch global, je Kunde und je Research-Lauf (aus dem Ledger – nie geschätzt)."""
+    month = month or dt.date.today().strftime("%Y-%m")
+    rows = ledger(client, run)
+    by_client, by_run = {}, {}
+    for r in rows:
+        by_client[r["client_id"]] = by_client.get(r["client_id"], 0) + int(r["units"] or 0)
+        by_run[r["run_id"] or "-"] = by_run.get(r["run_id"] or "-", 0) + int(r["units"] or 0)
+    b = budget()
+    return {"units_total": sum(by_client.values()), "units_month": sum(int(r["units"] or 0) for r in rows if r["date"].startswith(month)),
+            "by_client": by_client, "by_run": by_run, "balance": b["units_balance"], "reserve": b["reserve_units"],
+            "global_hold": b.get("global_hold") or None, "client_holds": {c: holds(c) for c in clients.ids()}}
+
+
+def holds(client):
+    """Budget Hold global bzw. je Kunde (Grund als Text) oder None."""
+    b = budget()
+    if b.get("global_hold"):
+        return f"Globaler Budget Hold: {b.get('global_hold_reason') or 'gesetzt'}"
+    c = (b.get("clients") or {}).get(client) or {}
+    if c.get("hold"):
+        return f"Budget Hold {client}: {c.get('hold_reason') or 'gesetzt'}"
+    if clients.read_only(client):
+        return f"{client} im Onboarding (read-only) – keine kostenpflichtigen Abfragen"
+    cap = c.get("monthly_cap_units")
+    if cap is not None:
+        used = usage(client)["units_month"]
+        if used >= cap:
+            return f"Monatsbudget {client} ausgeschöpft ({used}/{cap} Units)"
+    return None
 
 
 def cost(n_keywords, lines=None):
@@ -86,7 +139,7 @@ def plan(client, opp):
             items.append({"keyword": k["keyword"], "action": "skip_similar", "same_as": seen[key], "units": 0})
             continue
         seen[key] = k["keyword"]
-        c = cached(k["keyword"], s["database"])
+        c = cached(k["keyword"], db_of(client), client=client)
         if c:
             items.append({"keyword": k["keyword"], "action": "cache", "fetched": c["fetched"], "age_days": c["age_days"], "units": 0})
         else:
@@ -94,8 +147,11 @@ def plan(client, opp):
     skipped = [k["keyword"] for k in kws if k not in cand and k.get("role") != "do_not_target"]
     need = sum(i["units"] for i in items)
     after = b["units_balance"] - need
+    hold = holds(client)
     if need == 0:
         verdict, why = "none", "Alle benötigten SERPs im frischen Cache"
+    elif hold:
+        verdict, why = "budget_hold", hold
     elif need > b.get("max_units_per_opportunity", need):
         verdict, why = "budget_hold", f"{need} Units > Limit je Opportunity ({b['max_units_per_opportunity']})"
     elif after < b["reserve_units"]:
@@ -114,11 +170,11 @@ def plan(client, opp):
             continue
         wseen[key] = k["keyword"]
         web.append({"keyword": k["keyword"], "action": "done" if key in done else "research"})
-    return {"opp": opp, "report": s["report"], "web_research": web, "database": s["database"], "display_limit": s["display_limit"],
+    return {"opp": opp, "client_id": client, "report": s["report"], "web_research": web, "database": db_of(client), "display_limit": s["display_limit"],
             "items": items, "not_queried": skipped, "units_needed": need, "units_balance": b["units_balance"],
             "balance_checked_at": b.get("balance_checked_at"), "reserve_units": b["reserve_units"], "verdict": verdict, "why": why,
             "call": {"tool": "Semrush execute_report", "report": s["report"],
-                     "params": {"phrase": "<keyword>", "database": s["database"], "display_limit": s["display_limit"]},
+                     "params": {"phrase": "<keyword>", "database": db_of(client), "display_limit": s["display_limit"]},
                      "check_first": "get_report_schema('phrase_organic') → price prüfen (kostenlos)"}}
 
 
@@ -202,8 +258,9 @@ def validation(client, opp):
             "cross": cross_validate(C)}
 
 
-def ingest(kw, path, units=None, db="de", client=None, opp=None):
-    """Bezahlte SERP-Abfrage persistieren: Cache (aktuell), unveränderliche Rohdaten (SERP-…), Budget, Research Log + Evidence."""
+def ingest(kw, path, units=None, db="de", client=None, opp=None, run=None):
+    """Bezahlte SERP-Abfrage persistieren: Cache des Kunden (aktuell), unveränderliche Rohdaten (SERP-…), Budget-Ledger, Research Log + Evidence."""
+    clients.require(client)
     res = _rows(path)
     b = budget()
     spent = units if units is not None else len(res) * b["serp"]["cost_per_line"]
@@ -212,9 +269,10 @@ def ingest(kw, path, units=None, db="de", client=None, opp=None):
     entry = {"keyword": kw, "key": norm(kw), "database": db, "fetched": now.date().isoformat(), "fetched_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
              "source": "semrush " + b["serp"]["report"], "report": b["serp"]["report"], "display_limit": b["serp"]["display_limit"],
              "lines": len(res), "units_spent": spent, "raw_id": raw_id, "results": res}
-    os.makedirs(os.path.join(CACHE, db), exist_ok=True)
-    json.dump(entry, open(cache_path(kw, db), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    raw = os.path.join(CACHE, "raw", raw_id + ".json")      # nie überschreiben: Historie bleibt nutzbar ohne erneute Units
+    entry["client_id"] = client
+    os.makedirs(os.path.join(cache_dir(client), db), exist_ok=True)
+    json.dump(entry, open(cache_path(kw, db, client), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    raw = os.path.join(cache_dir(client), "raw", raw_id + ".json")      # nie überschreiben: Historie bleibt nutzbar ohne erneute Units
     os.makedirs(os.path.dirname(raw), exist_ok=True)
     if not os.path.exists(raw):
         json.dump(entry, open(raw, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
@@ -222,13 +280,13 @@ def ingest(kw, path, units=None, db="de", client=None, opp=None):
     b["balance_checked_at"] = dt.date.today().isoformat()
     b["balance_source"] = "berechnet nach Abfrage (tools/serp.py ingest)"
     json.dump(b, open(BUDGET, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    log = os.path.join(CACHE, "usage-log.csv")
-    new = not os.path.exists(log)
-    with open(log, "a", newline="", encoding="utf-8") as f:
+    new = not os.path.exists(LEDGER)
+    os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
+    with open(LEDGER, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new:
-            w.writerow(["date", "report", "database", "keyword", "lines", "units"])
-        w.writerow([entry["fetched"], b["serp"]["report"], db, kw, len(res), spent])
+            w.writerow(LEDGER_FIELDS)
+        w.writerow([entry["fetched"], client, run or "", opp or "", b["serp"]["report"], db, kw, len(res), spent])
     if client:
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import research_log
@@ -245,10 +303,14 @@ if __name__ == "__main__":
     if a[0] == "plan":
         print(json.dumps(plan(a[1], a[2]), ensure_ascii=False, indent=2))
     elif a[0] == "ingest":
+        if "--client" not in a:
+            sys.exit("--client <client_id> fehlt")
         ingest(a[1], a[2], int(a[a.index("--units") + 1]) if "--units" in a else None, db,
-               a[a.index("--client") + 1] if "--client" in a else None, a[a.index("--opp") + 1] if "--opp" in a else None)
+               a[a.index("--client") + 1], a[a.index("--opp") + 1] if "--opp" in a else None, a[a.index("--run") + 1] if "--run" in a else None)
     elif a[0] == "show":
-        print(json.dumps(cached(a[1], db, ttl_days=10**6), ensure_ascii=False, indent=2))
+        print(json.dumps(cached(a[1], db, ttl_days=10**6, client=clients.require(a[a.index("--client") + 1])), ensure_ascii=False, indent=2))
+    elif a[0] == "usage":
+        print(json.dumps(usage(a[a.index("--client") + 1] if "--client" in a else None, a[a.index("--run") + 1] if "--run" in a else None), ensure_ascii=False, indent=2))
     elif a[0] == "set-balance":
         b = set_balance(a[1], "manuell (Aufladung/Abgleich Subscription info)"); print(f"✓ Kontostand {b['units_balance']}")
     elif a[0] == "no-units":

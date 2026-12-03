@@ -1,0 +1,161 @@
+{
+  "slug": "firo-bau",
+  "client_id": "firo-bau",
+  "name": "FIRO-Bau",
+  "mode": "onboarding",
+  "mode_note": "Onboarding (Phase B, 03.12.2026): nur lesende Integrationsprüfung. Keine WordPress-Produktion, keine Drive-Dokumente, keine kostenpflichtigen Semrush-Abfragen, keine produktiven Jobs.",
+  "region": null,
+  "region_note": "Nicht bestätigt. Belegt sind nur: Sitz Märkische Heide (Impressum) und Ortsseiten für Lübben, Lübbenau, Vetschau, Cottbus, Beeskow, Königs Wusterhausen (WordPress-Seiten). Einzugsgebiet von FIRO-Bau bestätigen lassen.",
+  "domain": "www.fensterbau-firo.de",
+  "website": "https://www.fensterbau-firo.de/",
+  "verified": {
+    "domain": "WordPress.com-Konnektor: Site „Firo Bau“, primary_domain www.fensterbau-firo.de, Blog-ID 253885978 (03.12.2026)",
+    "company": "Impressum (Seite 2096): Roberto Fischer, FIRO Bau, Lübbener Str. 12a, 15913 Märkische Heide; Berufsbezeichnung Fenstermonteur & Innenausbauer; Handwerkskammer Cottbus",
+    "services": "Startseite (Seite 1295) + Seitenstruktur: Fenster, Türen/Haustüren, Rollläden (Bau, Reparatur, Sanierung), Raffstores, Markisen, Zip-Screens, Terrassendächer, Wintergärten, Sommer-/Kaltwintergärten"
+  },
+  "unverified_claims": [
+    "Zähler auf der Startseite („% modernisierte Objekte“, „Jahre Erfahrung“) werden per JavaScript befüllt – Werte nicht gelesen, nicht verwenden",
+    "Preise, Garantien, Herstellerpartner, Referenzen, Bewertungsanzahl – vor jeder Content-Produktion mit FIRO-Bau verifizieren"
+  ],
+  "gsc": {
+    "property": null,
+    "status": "no_access",
+    "checked_at": "2026-12-03",
+    "evidence": "tools/gsc_client.py check (03.12.2026): Der Service Account des SEO Autopiloten hat keinen Zugriff auf eine Property von fensterbau-firo.de",
+    "missing_permission": "In der Search Console der Property von fensterbau-firo.de (Domain- oder URL-Präfix-Property) den Service Account als Nutzer mit Berechtigung „Eingeschränkt“ oder „Vollständig“ hinzufügen.",
+    "data_dir": null
+  },
+  "ga4": {
+    "property_id": null,
+    "status": "no_access",
+    "checked_at": "2026-12-03",
+    "evidence": "tools/ga4_client.py check (03.12.2026): Keine GA4-Property von FIRO-Bau für den Service Account sichtbar",
+    "missing_permission": "In der GA4-Property von fensterbau-firo.de (Verwaltung → Property-Zugriffsverwaltung) den Service Account mit Rolle „Betrachter“ hinzufügen und die Property-ID mitteilen."
+  },
+  "semrush": {
+    "access": "Official Semrush MCP connector (gemeinsam mit Spreewald, Daten strikt je Kunde)",
+    "database": "de",
+    "database_note": "Deutsche Website, deutschsprachige Inhalte – Datenbank de wie bei Spreewald",
+    "project_id": null,
+    "project_note": "Nicht geprüft: list_projects kostet 100 Units je Aufruf – während der Einrichtung keine Units verbraucht",
+    "keyword_cache": "clients/firo-bau/data/keyword-cache.csv",
+    "baseline_dir": null,
+    "existing_research": {
+      "drive_file_id": "1N0r4jrAietasXXILX7FY_hKNuJraQymA",
+      "title": "Keywords FIRO.xlsm",
+      "path": "SemSharks / FIRO",
+      "modified": "2026-09-22",
+      "content": "Manuelle Keyword-Liste je Leistung (Fensterbau, Fenster, Türen, Rollladen, Raffstores, Terrassenüberdachung, Markisen, Zip-Screens, Sommer-/Kaltwintergarten, Rollladen-Reparatur) mit Ø-Suchvolumen + Prio-Liste neuer Seiten Feb.–Okt.",
+      "status": "Ausgangsmaterial – Quelle/Datum der Volumina nicht belegt; NICHT als Semrush-Cache übernommen. Vor Nutzung mit Semrush (budgetiert) oder GSC verifizieren."
+    }
+  },
+  "workflow": {
+    "drive_folder_id": null,
+    "drive_folder_status": "awaiting_confirmation",
+    "drive_folder_candidates": [
+      {
+        "id": "1TsLxfOBRvy4S5ojToS96AwKAVNVk8MvX",
+        "title": "FIRO",
+        "path": "SemSharks / FIRO",
+        "note": "Kundenordner, enthält „Keywords FIRO.xlsm“, Unterordner Texte, Bilder, Austauschordner, Luftaufnahmen"
+      },
+      {
+        "id": "18pVxVsUyaXy5TLMKH32XixOsE7G4pGB4",
+        "title": "Texte",
+        "path": "SemSharks / FIRO / Texte",
+        "note": "Bestehende Seitentexte (Startseite, Markisen, Zip-Screens) – Empfehlung: neuer Unterordner „SEO-Autopilot – Landingpages“ hier, erst nach Bestätigung anlegen"
+      }
+    ],
+    "templates_folder_id": null,
+    "trigger_id": null,
+    "trigger_note": "Kein Runner-Auftrag für FIRO-Bau, solange mode = onboarding"
+  },
+  "wordpress": {
+    "blog_id": "253885978",
+    "domain": "www.fensterbau-firo.de",
+    "platform": "jetpack",
+    "editor": "elementor",
+    "mode": "read_only",
+    "allowed_ops": [],
+    "excluded_blog_ids": [
+      "211229520"
+    ],
+    "excluded_note": "Blog-ID 211229520 „Fensterbau Firo“ (gleiche Domain, Pfad /1775489424-dedupe/) ist eine als „disconnected“ markierte Jetpack-Altverbindung – nie verwenden",
+    "allowed_roles": [
+      "administrator",
+      "editor"
+    ],
+    "required_tools": [
+      "wpcom-user-sites",
+      "wpcom-mcp-pages-get",
+      "wpcom-mcp-pages-list",
+      "execute_remote_read_ability"
+    ],
+    "required_abilities": [
+      "remote:yoast-seo/get-post-seo-data"
+    ],
+    "read_only_check": {
+      "at": "2026-12-03",
+      "role": "administrator",
+      "yoast": [
+        "get-post-seo-data",
+        "update-post-seo-data (nicht verwendet)",
+        "get-seo-scores"
+      ],
+      "plugins_active": [
+        "Elementor 4.4.2",
+        "Elementor Pro 4.4.2",
+        "Yoast SEO 29.0",
+        "Jetpack 16.4",
+        "Autoptimize",
+        "WP Super Cache",
+        "Really Simple Security",
+        "BackWPup",
+        "WebP Express",
+        "Post SMTP",
+        "Akismet"
+      ],
+      "pages": 44,
+      "elementor_library": 24
+    },
+    "create_template": null,
+    "create_template_candidates": [
+      {
+        "id": 3085,
+        "title": "FINAL: Landingpage Vorlage"
+      },
+      {
+        "id": 3208,
+        "title": "Stadt-Vorlage: Fensterbau"
+      },
+      {
+        "id": 3270,
+        "title": "Stadt-Vorlage: Rollladenreparatur"
+      },
+      {
+        "id": 3320,
+        "title": "Stadt-Vorlage: Rollladensanierung"
+      },
+      {
+        "id": 3638,
+        "title": "Markisen-Stadt Vorlage"
+      }
+    ],
+    "capabilities_verified": {
+      "elementor": {
+        "write": "NOT TESTED",
+        "create_automation": "NOT VERIFIED",
+        "live_optimize_automation": "NOT VERIFIED"
+      }
+    },
+    "optimize_automation": "disabled"
+  },
+  "business_profile": "business-profile.md",
+  "website_inventory_dir": "data/onboarding-2026-12",
+  "website_inventory": {
+    "pages": 44,
+    "source": "data/onboarding-2026-12/wp-pages.json",
+    "home": "data/onboarding-2026-12/home.json",
+    "fetched": "2026-12-03"
+  }
+}

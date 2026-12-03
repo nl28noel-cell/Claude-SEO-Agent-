@@ -434,7 +434,7 @@ const MOCK = () => {
     check('opportunity list: rejected hidden in Active tab', !/OPP-07/.test(await p.locator('#opp-table').innerText()));
     await p.click('#odec [data-d="rejected"]'); await p.waitForTimeout(150);
     check('opportunity list: Rejected tab shows it with status', /OPP-07/.test(await p.locator('#opp-table').innerText()) && /Rejected/.test(await p.locator('#opp-table').innerText()));
-    await p.goto(base3 + '#opp-OPP-07', { waitUntil: 'networkidle' }); await p.waitForTimeout(200);
+    await p.goto(base3 + '#opp-OPP-07', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
     check('opportunity detail shows rejection banner', /Abgelehnt/.test(await p.locator('#opp-decision').innerText()));
     // Mini-Sitemap
     for (const id of ['OPP-02', 'OPP-04']) {

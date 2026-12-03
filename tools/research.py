@@ -430,7 +430,8 @@ def export_db(client, opp, comps=None):
     sids = {i for e in events for i in e.get("source_ids", [])} | {s["id"] for s in ev["sources"] if opp in (s.get("opp_ids") or [])}
     comps = comps or comps_for(client, opp)
     import datetime as dt
-    return {"schema": 1, "opp_id": opp, "client": client, "version": doc.get("version"), "updated": doc.get("updated"),
+    import clients as CL
+    return {"schema": 1, "opp_id": opp, "client": client, "client_id": client, "db_doc_id": CL.doc_id(client, opp), "version": doc.get("version"), "updated": doc.get("updated"),
             "synced_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "status": derive(doc), "summary": summary(doc), "progress": progress(comps),
             "components": [{"key": k, "label": c["label"], "status": c["status"], "why": c.get("why", ""), "cost": c["cost"],
@@ -450,6 +451,10 @@ def import_db(client, folder):
         j = json.load(open(f, encoding="utf-8")); d = j.get("data", j)
         opp, dos = d.get("opp_id"), d.get("dossier")
         if not opp or not dos:
+            continue
+        dc = d.get("client_id") or d.get("client") or ("spreewald-luftaufnahmen" if "--" not in os.path.basename(f) else os.path.basename(f).split("--")[0])
+        if dc != client:                      # Mandantentrennung: nur Research des eigenen Kunden übernehmen
+            out.append({"opp": opp, "dossier": f"skipped (client {dc})", "version": dos.get("version"), "events_added": 0})
             continue
         cur = load(client, opp)
         newer = not cur or (dos.get("version") or 0) > (cur.get("version") or 0) or \

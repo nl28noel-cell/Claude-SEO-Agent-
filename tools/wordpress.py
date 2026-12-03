@@ -5,9 +5,12 @@ Dieses Modul ruft WordPress nie selbst auf. Der Runner liest/schreibt über den 
 MUSS vor JEDEM Schreibaufruf `guard` ausführen – Exit ≠ 0 = Aufruf verboten. Die Sperre liegt damit im Code
 (Status der Artifact-db), nicht nur im Prompt.
 
-    python3 tools/wordpress.py preflight <observed.json>                       -> WordPress-Preflight (Exit 2 = blocked)
-    python3 tools/wordpress.py guard <op> <wf_doc.json> [--post <id>] [--fields a,b] [--status s] [--slug s] [--payload elementor.json]
+    python3 tools/wordpress.py preflight <observed.json> --client <id>                     -> WordPress-Preflight (Exit 2 = blocked)
+    python3 tools/wordpress.py guard <op> <wf_doc.json> --client <job client_id> --target-blog-id <id> [--doc-id <db-id>] [--drive-client <id>]
+                                     [--post <id>] [--fields a,b] [--status s] [--slug s] [--payload elementor.json]
                                                                                -> Schreibsperre (Exit 0 = erlaubt, 3 = verboten)
+                                     Mandantenprüfung zuerst: Opportunity.client_id == Job.client_id, Drive-Dokument.client_id == Job.client_id,
+                                     Ziel-Website == konfigurierte Website des Kunden – sonst „BLOCKED – CLIENT / TARGET MISMATCH“.
     python3 tools/wordpress.py snapshot <page_edit.json> <yoast.json> <out.json> -> Pre-change Snapshot (+ SHA-256)
     python3 tools/wordpress.py verify-snapshot <snapshot.json> [--sha <hash>]  -> vollständig & unverändert?
     python3 tools/wordpress.py firewall-check <page_edit.json|elementor.json>  -> Widgets, die die Hosting-Firewall blockiert (Exit 4 = blockiert)
@@ -18,7 +21,9 @@ Konfiguration: clients/<client>/client.json → "wordpress".
 import hashlib, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_CLIENT = "spreewald-luftaufnahmen"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clients  # noqa: E402
+DEFAULT_CLIENT = clients.LEGACY_CLIENT   # nur Rückwärtskompatibilität für Spreewald-Bestandsaufrufe; CLI verlangt --client
 
 # Schreiboperationen und ihre Bedingungen. Alles, was hier nicht steht, ist verboten.
 DRAFT_OPS = {"create_draft", "update_draft", "yoast_update_draft", "media_upload"}
@@ -30,8 +35,7 @@ STATES = ("not_started", "queued", "preparing", "draft_ready", "qa_failed", "qa_
 
 
 def cfg(client=DEFAULT_CLIENT):
-    c = json.load(open(os.path.join(ROOT, "clients", client, "client.json"), encoding="utf-8"))
-    return c.get("wordpress") or {}
+    return clients.cfg(client).get("wordpress") or {}
 
 
 # ---------------------------------------------------------------- Preflight
@@ -43,6 +47,8 @@ def preflight(obs, client=DEFAULT_CLIENT):
     tools = set(obs.get("tools") or [])
     checks = {"connector_available": any(t.startswith("mcp__WordPress_com__") for t in tools)}
     site = next((s for s in obs.get("sites") or [] if str(s.get("blog_id")) == want_id), None)
+    if want_id in {str(x) for x in c.get("excluded_blog_ids") or []}:
+        site = None
     checks["target_site"] = bool(site) and want_dom in (site.get("site_url") or "").lower()
     checks["correct_blog_id"] = bool(site)
     need_tools = {f"mcp__WordPress_com__{t}" for t in c.get("required_tools", [])}
@@ -83,12 +89,22 @@ def firewall_risk(tree_or_raw, client=DEFAULT_CLIENT):
             "why": f"{len(hits)} Widget(s) mit {', '.join(sorted({h['pattern'] for h in hits}))} – Firewall antwortet mit HTTP 403" if hits else None}
 
 
-def guard(op, w, post=None, fields=None, status=None, slug=None, live_slugs=(), client=DEFAULT_CLIENT, payload=None):
+def guard(op, w, post=None, fields=None, status=None, slug=None, live_slugs=(), client=None, payload=None,
+          did=None, drive_client=None, target_blog_id=None):
     """Darf diese WordPress-Schreiboperation jetzt ausgeführt werden? w = Workflow-Dokument (Artifact-db).
-    payload = zu schreibendes _elementor_data (optional) → Firewall-Vorprüfung."""
+    client = client_id des gespeicherten Jobs (Pflicht im Runner); payload = _elementor_data (Firewall-Vorprüfung);
+    did = db-Dokument-ID, drive_client = client_id des Drive-Dokuments, target_blog_id = Blog-ID, auf die geschrieben würde."""
+    deny = lambda code, why: {"allowed": False, "op": op, "code": code, "why": why}  # noqa: E731
+    job = client or clients.client_of_doc(w, did)
+    if op in DRAFT_OPS | LIVE_OPS | CONFIRM_OPS:
+        chk = clients.check_job(job, w, did, drive_client, target_blog_id)
+        if not chk["ok"]:
+            return {**deny("client_mismatch", clients.MISMATCH + ": " + "; ".join(chk["issues"])), "label": clients.MISMATCH, "issues": chk["issues"]}
+        if clients.read_only(job) or cfg(job).get("mode") == "read_only":
+            return deny("client_read_only", f"{job}: WordPress nur lesend (Onboarding) – keine Schreiboperation")
+    client = job
     c, wp = cfg(client), (w or {}).get("wordpress") or {}
     fields = set(fields or [])
-    deny = lambda code, why: {"allowed": False, "op": op, "code": code, "why": why}  # noqa: E731
     mode = wp.get("mode") or (((w or {}).get("gate1") or {}).get("change_set") or {}).get("action")
     if mode and mode != "CREATE" and op in DRAFT_OPS | LIVE_OPS and c.get("optimize_automation", "disabled") != "enabled":
         return deny("optimize_manual_only", "OPTIMIZE wird manuell in Elementor umgesetzt – kein WordPress-Draft, kein Schreiben auf bestehende Seiten, kein Publish")
@@ -595,11 +611,17 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     opt = lambda k: a[a.index(k) + 1] if k in a else None  # noqa: E731
     if a[0] == "preflight":
-        r = preflight(json.load(open(a[1], encoding="utf-8"))); print(json.dumps(r, ensure_ascii=False, indent=2)); sys.exit(0 if r["ok"] else 2)
+        if not opt("--client"):
+            sys.exit("--client <client_id> fehlt – Preflight nur für eine ausdrücklich genannte client_id")
+        r = preflight(json.load(open(a[1], encoding="utf-8")), clients.require(opt("--client"))); print(json.dumps(r, ensure_ascii=False, indent=2)); sys.exit(0 if r["ok"] else 2)
     elif a[0] == "guard":
         w = json.load(open(a[2], encoding="utf-8")); w = w.get("data", w)
+        if not opt("--client") or not opt("--target-blog-id"):
+            print(json.dumps({"allowed": False, "code": "client_mismatch", "why": clients.MISMATCH + ": --client und --target-blog-id sind Pflicht"}, ensure_ascii=False)); sys.exit(3)
         r = guard(a[1], w, opt("--post"), (opt("--fields") or "").split(",") if opt("--fields") else [], opt("--status"), opt("--slug"),
-                  (opt("--live-slugs") or "").split(","), payload=json.load(open(opt("--payload"), encoding="utf-8")) if opt("--payload") else None)
+                  (opt("--live-slugs") or "").split(","), client=opt("--client"),
+                  payload=json.load(open(opt("--payload"), encoding="utf-8")) if opt("--payload") else None,
+                  did=opt("--doc-id"), drive_client=opt("--drive-client"), target_blog_id=opt("--target-blog-id"))
         print(json.dumps(r, ensure_ascii=False)); sys.exit(0 if r["allowed"] else 3)
     elif a[0] == "snapshot":
         import datetime as dt

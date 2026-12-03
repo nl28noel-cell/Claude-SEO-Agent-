@@ -15,6 +15,14 @@
       <div class="brand-mark">S</div>
       <div><div class="brand-name">SEMSHARKS</div><div class="brand-sub">SEO Autopilot</div></div>
     </div>
+    <div class="acct" id="client-menu">
+      <button type="button" class="acct-btn" id="client-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="client-pop" aria-label="Kunde wechseln">
+        <span class="acct-av" id="client-av" aria-hidden="true"></span>
+        <span class="acct-txt"><b id="client-name">…</b><small id="client-region"></small></span>
+        <span class="acct-car" aria-hidden="true">▾</span>
+      </button>
+      <div class="acct-pop" id="client-pop" role="listbox" aria-label="Kunden" hidden></div>
+    </div>
     <nav id="nav" aria-label="Sections">
       <div class="nav-sec">Command Center</div>
       <a href="#overview" data-route="overview"><span class="ic">◧</span>Overview</a>
@@ -35,11 +43,6 @@
       <a href="#sources" data-route="sources"><span class="ic">⛁</span>Data Sources</a>
       <a href="#research-log" data-route="research-log"><span class="ic">☰</span>Research Log</a>
     </nav>
-    <div class="client-box">
-      <div class="label">Client</div>
-      <select id="client-switch" aria-label="Client"></select>
-      <div class="client-region" id="client-region"></div>
-    </div>
   </aside>
   <main>
     <header class="topbar">

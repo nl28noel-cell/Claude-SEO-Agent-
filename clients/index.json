@@ -1,5 +1,16 @@
 {
   "clients": [
-    {"slug": "spreewald-luftaufnahmen", "name": "Spreewald Luftaufnahmen", "active": true}
+    {
+      "slug": "spreewald-luftaufnahmen",
+      "name": "Spreewald Luftaufnahmen",
+      "active": true,
+      "mode": "production"
+    },
+    {
+      "slug": "firo-bau",
+      "name": "FIRO-Bau",
+      "active": true,
+      "mode": "onboarding"
+    }
   ]
 }

@@ -1,5 +1,7 @@
 {
   "slug": "spreewald-luftaufnahmen",
+  "client_id": "spreewald-luftaufnahmen",
+  "mode": "production",
   "name": "Spreewald Luftaufnahmen",
   "region": "Berlin & Brandenburg",
   "domain": "www.spreewald-luftaufnahmen.de",
@@ -11,10 +13,16 @@
     "service_account": "seo-autopilot@claude-seo-agent-515611.iam.gserviceaccount.com",
     "data_dir": "data/gsc-2026-11"
   },
+  "ga4": {
+    "property_id": "properties/321987676",
+    "account": "accounts/170485203",
+    "verified": "tools/ga4_client.py check 03.12.2026"
+  },
   "semrush": {
     "access": "Official Semrush MCP connector",
     "database": "de",
-    "baseline_dir": "data/baseline-2026-11"
+    "baseline_dir": "data/baseline-2026-11",
+    "keyword_cache": "clients/spreewald-luftaufnahmen/data/keyword-cache.csv"
   },
   "website_inventory_dir": "data/baseline-2026-11",
   "business_profile": "business-profile.md",

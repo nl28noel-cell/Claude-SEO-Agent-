@@ -41,7 +41,7 @@ for o in d["opportunities"]:
 check("opportunity GSC evidence rows compared", n > 0, str(n))
 
 # Semrush
-cache = {x["keyword"]: x for x in rd(os.path.join(ROOT, "data", "keyword-cache.csv"))}
+cache = {x["keyword"]: x for x in rd(os.path.join(ROOT, "clients", slug, "data", "keyword-cache.csv"))}
 m = 0
 for o in d["opportunities"]:
     for k in o["semrush"]["keywords"]:

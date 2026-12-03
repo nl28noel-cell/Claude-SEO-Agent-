@@ -77,7 +77,7 @@ class DataQA(unittest.TestCase):
                 self.assertEqual(g["impressions"], int(q[g["query"]]["impressions"]))
 
     def test_semrush_values_from_cache(self):
-        cache = {r["keyword"]: r for r in csv.DictReader(open(os.path.join(ROOT, "data", "keyword-cache.csv"), encoding="utf-8")) if r["source"] == "semrush_phrase_these"}
+        cache = {r["keyword"]: r for r in csv.DictReader(open(os.path.join(ROOT, "clients", SLUG, "data", "keyword-cache.csv"), encoding="utf-8")) if r["source"] == "semrush_phrase_these"}
         o = next(o for o in self.d["opportunities"] if o["id"] == "OPP-04")
         k = next(k for k in o["semrush"]["keywords"] if k["keyword"] == "drohnenvermessung")
         self.assertEqual(k["volume"], int(cache["drohnenvermessung"]["volume"]))
@@ -306,21 +306,31 @@ class ArtifactQA(unittest.TestCase):
         self.assertEqual(research.validate(ok), []); self.assertEqual(research.derive(ok)["state"], "complete")
         # Plan führt bei Budget über Reserve aus; frischer Cache → keine Abfrage
         import tempfile, shutil
-        orig_b, orig_c = serp.BUDGET, serp.CACHE
+        import research_log as RL
+        orig_b, orig_c, orig_l, orig_r = serp.BUDGET, serp.cache_dir, serp.LEDGER, RL.ROOT
         tmp = tempfile.mkdtemp()
         try:
             b = serp.budget(); b["units_balance"] = 1000
             serp.BUDGET = os.path.join(tmp, "b.json"); json.dump(b, open(serp.BUDGET, "w"))
-            serp.CACHE = os.path.join(tmp, "cache")
+            serp.cache_dir = lambda c: os.path.join(tmp, "clients", c, "data", "serp-cache"); serp.LEDGER = os.path.join(tmp, "ledger.csv")
+            os.makedirs(os.path.join(tmp, "clients", "spreewald-luftaufnahmen", "state")); RL.ROOT = tmp
             self.assertEqual(serp.plan("spreewald-luftaufnahmen", "OPP-02")["verdict"], "run")
             f = os.path.join(tmp, "r.csv"); open(f, "w").write("Dn;Ur\na.de;https://a.de/x\nb.de;https://b.de/y\n")
-            e = serp.ingest("baudokumentation drohne", f)
+            e = serp.ingest("baudokumentation drohne", f, client="spreewald-luftaufnahmen", opp="OPP-02", run="RUN-T")
             self.assertEqual((e["lines"], e["units_spent"], e["results"][1]["position"]), (2, 20, 2))
             self.assertEqual(serp.budget()["units_balance"], 980)
             p2 = serp.plan("spreewald-luftaufnahmen", "OPP-02")
             self.assertEqual((p2["verdict"], p2["units_needed"], p2["items"][0]["action"]), ("none", 0, "cache"))
+            # Verbrauch je Kunde und je Research-Lauf; Cache je Kunde (FIRO sieht den Spreewald-Cache nicht)
+            u = serp.usage()
+            self.assertEqual((u["by_client"], u["by_run"]), ({"spreewald-luftaufnahmen": 20}, {"RUN-T": 20}))
+            self.assertIsNone(serp.cached("baudokumentation drohne", "de", client="firo-bau"))
+            self.assertIsNotNone(serp.cached("baudokumentation drohne", "de", client="spreewald-luftaufnahmen"))
+            self.assertIn("firo-bau", serp.holds("firo-bau"))                       # Onboarding → Budget Hold je Kunde
+            b = serp.budget(); b["global_hold"] = True; b["global_hold_reason"] = "Test"; json.dump(b, open(serp.BUDGET, "w"))
+            self.assertIn("Globaler Budget Hold", serp.holds("spreewald-luftaufnahmen"))
         finally:
-            serp.BUDGET, serp.CACHE = orig_b, orig_c; shutil.rmtree(tmp)
+            serp.BUDGET, serp.cache_dir, serp.LEDGER, RL.ROOT = orig_b, orig_c, orig_l, orig_r; shutil.rmtree(tmp)
 
     def test_serp_validation_dual_source(self):
         sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -390,20 +400,21 @@ class ArtifactQA(unittest.TestCase):
         self.assertEqual(sum(int(re.search(r"\((\d+) Aktionen\)", t["title"]).group(1)) for t in logt), len(ev))
         # Bezahlte SERP: Rohdaten unveränderlich + Log-Eintrag mit Kosten (im Temp-Ordner, ohne echte Abfrage)
         import tempfile, shutil
-        tmp = tempfile.mkdtemp(); ob, oc, orr = serp.BUDGET, serp.CACHE, RL.ROOT
+        tmp = tempfile.mkdtemp(); ob, oc, orr, ol, oq = serp.BUDGET, serp.cache_dir, RL.ROOT, serp.LEDGER, serp.clients.require
         try:
-            b = serp.budget(); serp.BUDGET = os.path.join(tmp, "b.json"); json.dump(b, open(serp.BUDGET, "w")); serp.CACHE = os.path.join(tmp, "cache")
+            b = serp.budget(); serp.BUDGET = os.path.join(tmp, "b.json"); json.dump(b, open(serp.BUDGET, "w"))
+            serp.cache_dir = lambda c: os.path.join(tmp, "cache"); serp.LEDGER = os.path.join(tmp, "ledger.csv"); serp.clients.require = lambda c: c
             os.makedirs(os.path.join(tmp, "clients", "t", "state")); RL.ROOT = tmp
             f = os.path.join(tmp, "r.csv"); open(f, "w").write("Dn;Ur\na.de;https://a.de/x\nb.de;https://b.de/y\n")
             e = serp.ingest("baudokumentation drohne", f, client="t", opp="OPP-X")
-            self.assertTrue(os.path.exists(os.path.join(serp.CACHE, "raw", e["raw_id"] + ".json")))
+            self.assertTrue(os.path.exists(os.path.join(serp.cache_dir("t"), "raw", e["raw_id"] + ".json")))
             self.assertRegex(e["raw_id"], r"^SERP-\d{4}-\d{2}-\d{2}-baudokumentation-drohne-DE$")
             evd, lgd = RL.load("t")
             s0 = evd["sources"][0]["semrush"]
             self.assertEqual((s0["endpoint"], s0["database"], s0["units"], s0["mode"], s0["results"][0]["url"]), ("phrase_organic", "DE", 20, "live", "https://a.de/x"))
             self.assertEqual((lgd["events"][0]["action"], lgd["events"][0]["units"]), ("semrush_serp", 20))
         finally:
-            serp.BUDGET, serp.CACHE, RL.ROOT = ob, oc, orr; shutil.rmtree(tmp)
+            serp.BUDGET, serp.cache_dir, RL.ROOT, serp.LEDGER, serp.clients.require = ob, oc, orr, ol, oq; shutil.rmtree(tmp)
 
     def test_workflow_cleanup_state(self):
         """Nach dem Cleanup 24.11.: kein echter Eintrag produziert/freigegeben, Testphase im Audit Trail erhalten."""
@@ -883,8 +894,9 @@ class ArtifactQA(unittest.TestCase):
         self.assertEqual([a["action"] for a in WFm.actions({"TEST-D": rej})], ["stopped"])                # kein Runner verarbeitet REJECT
         # WordPress-Schritte ebenfalls gestoppt
         wp = copy.deepcopy(base); wp.update({"test": False, "gate2": {"status": "approved"}, "wordpress": {"status": "queued", "mode": "CREATE"}})
-        self.assertEqual(WFm.actions({"X": wp})[0]["action"], "wp_draft")
-        wp["decision"] = {"status": "on_hold"}; self.assertEqual(WFm.actions({"X": wp})[0]["action"], "stopped")
+        self.assertEqual(WFm.actions({"TEST-D": wp})[0]["action"], "wp_draft")
+        self.assertEqual(WFm.actions({"X": wp})[0]["action"], "client_mismatch")        # Dokument-ID passt nicht zur Opportunity
+        wp["decision"] = {"status": "on_hold"}; self.assertEqual(WFm.actions({"TEST-D": wp})[0]["action"], "stopped")
         self.assertEqual(WP.guard("create_draft", wp, status="draft")["code"], "decision_on_hold")
         wp["decision"] = {"status": "rejected"}; self.assertEqual(WP.guard("update_draft", wp, post=1)["code"], "decision_rejected")
         # Re-Check vor dem Schreiben + Reaktivierung
@@ -958,7 +970,8 @@ class ArtifactQA(unittest.TestCase):
         d["implementation"] = {"status": "partial", "implemented_at": "2026-11-20", "verification": {"status": "queued"}, "monitoring": {"checkpoints": I.plan("2026-11-20")}}
         self.assertEqual([a["action"] for a in WFm.actions({"X": d})], ["verify_implementation"])
         d["implementation"]["implemented_at"] = "2026-09-01"; d["implementation"]["monitoring"]["checkpoints"] = I.plan("2026-09-01")
-        self.assertEqual(sorted(a["checkpoint"] for a in WFm.actions({"X": d}) if a["action"] == "monitor"), ["T+14", "T+30", "T+60"])
+        due = sorted(a["checkpoint"] for a in WFm.actions({"X": d}) if a["action"] == "monitor")      # datumsabhängig: fällig = bis heute
+        self.assertTrue({"T+14", "T+30", "T+60"} <= set(due)); self.assertNotIn("T+180", due)
         # CREATE: Draft nach Gate 2 weiterhin, Publish nur mit Gate 3
         cr = {"opp_id": "Y", "gate1": {"status": "approved", "change_set": {"action": "CREATE"}}, "gate2": {"status": "approved"}, "wordpress": {"status": "queued", "mode": "CREATE"}}
         self.assertEqual(WFm.actions({"Y": cr})[0]["action"], "wp_draft")
@@ -1047,3 +1060,90 @@ class ArtifactQA(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MultiClient(unittest.TestCase):
+    """Multi-Client-Plattform: eine Engine, getrennte Kundendaten (client_id)."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_dashboard_data.py"), "--today", "2026-11-23"], check=True, capture_output=True)
+
+    def test_registry_and_namespaces(self):
+        import clients as CL
+        self.assertEqual(CL.ids(), ["spreewald-luftaufnahmen", "firo-bau"])
+        self.assertEqual((CL.mode("spreewald-luftaufnahmen"), CL.mode("firo-bau")), ("production", "onboarding"))
+        self.assertEqual(CL.doc_id("spreewald-luftaufnahmen", "OPP-04"), "OPP-04")          # Bestands-IDs unverändert
+        self.assertEqual(CL.doc_id("firo-bau", "OPP-04"), "firo-bau--OPP-04")               # keine Kollision gleicher OPP-Nummern
+        self.assertEqual(CL.client_of_doc({}, "OPP-04"), "spreewald-luftaufnahmen")
+        self.assertEqual(CL.client_of_doc({}, "firo-bau--OPP-01"), "firo-bau")
+        with self.assertRaises(ValueError):
+            CL.require("spreewald")                                                        # nie raten
+        fc = CL.cfg("firo-bau")
+        self.assertEqual((fc["wordpress"]["blog_id"], fc["domain"]), ("253885978", "www.fensterbau-firo.de"))
+        self.assertIsNone(fc["gsc"]["property"]); self.assertIsNone(fc["ga4"]["property_id"]); self.assertIsNone(fc["workflow"]["drive_folder_id"])
+        self.assertIn("211229520", fc["wordpress"]["excluded_blog_ids"])
+
+    def test_spreewald_unchanged(self):
+        d = json.load(open(OUT, encoding="utf-8"))
+        self.assertEqual(d["meta"]["client"], "spreewald-luftaufnahmen")
+        self.assertEqual(len(d["opportunities"]), 10)
+        wf = json.load(open(os.path.join(CDIR, "state", "workflow.json"), encoding="utf-8"))["items"]
+        self.assertTrue(all((x.get("client") or "spreewald-luftaufnahmen") == "spreewald-luftaufnahmen" for x in wf))
+        self.assertEqual(json.load(open(os.path.join(CDIR, "client.json")))["wordpress"]["blog_id"], "174454219")
+
+    def test_firo_own_data_area(self):
+        p = os.path.join(ROOT, "dashboard", "public", "data", "firo-bau", "dashboard.json")
+        d = json.load(open(p, encoding="utf-8"))
+        self.assertEqual((d["meta"]["client"], d["meta"]["status"]), ("firo-bau", "onboarding"))
+        self.assertEqual(d["opportunities"], []); self.assertEqual(d["workflow"]["items"], [])
+        txt = json.dumps(d, ensure_ascii=False).lower()
+        for leak in ("spreewald-luftaufnahmen.de", "drohne", "174454219", "321987676"):
+            self.assertNotIn(leak, txt, leak)                                               # keine Spreewald-Daten im FIRO-Bereich
+        self.assertNotRegex(txt, r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}")
+        self.assertEqual(len(d["onboarding"]["inventory"]["pages"]), 44)
+        st = {i["key"]: i["status"] for i in d["onboarding"]["integrations"]}
+        self.assertEqual((st["gsc"], st["ga4"], st["drive"], st["semrush"]), ("blocked", "blocked", "awaiting_confirmation", "budget_hold"))
+        cl = json.load(open(os.path.join(ROOT, "dashboard", "public", "data", "clients.json")))["clients"]
+        self.assertEqual([c["slug"] for c in cl], ["spreewald-luftaufnahmen", "firo-bau"])
+
+    def test_firo_cannot_trigger_spreewald_wordpress(self):
+        import wordpress as WP, workflow as WFm
+        fb = {"opp_id": "OPP-04", "client": "firo-bau", "client_id": "firo-bau", "gate2": {"status": "approved"}, "wordpress": {"status": "queued", "mode": "CREATE"}}
+        sp = {"opp_id": "OPP-04", "client": "spreewald-luftaufnahmen", "gate2": {"status": "approved"}, "wordpress": {"mode": "CREATE"}}
+        # FIRO-Opportunity im Spreewald-Job / auf der Spreewald-Website → Mismatch
+        g = WP.guard("create_draft", fb, status="draft", client="spreewald-luftaufnahmen", target_blog_id="174454219", did="firo-bau--OPP-04")
+        self.assertEqual((g["code"], g["label"]), ("client_mismatch", "BLOCKED – CLIENT / TARGET MISMATCH"))
+        g = WP.guard("create_draft", fb, status="draft", client="firo-bau", target_blog_id="174454219", did="firo-bau--OPP-04")
+        self.assertEqual(g["code"], "client_mismatch")                                      # falsche Ziel-Website
+        g = WP.guard("create_draft", fb, status="draft", client="firo-bau", target_blog_id="211229520", did="firo-bau--OPP-04")
+        self.assertEqual(g["code"], "client_mismatch")                                      # nie die getrennte Alt-Site
+        g = WP.guard("create_draft", fb, status="draft", client="firo-bau", target_blog_id="253885978", did="firo-bau--OPP-04")
+        self.assertEqual(g["code"], "client_read_only")                                     # FIRO: nur read-only
+        g = WP.guard("create_draft", sp, status="draft", client="spreewald-luftaufnahmen", target_blog_id="174454219", did="OPP-04", drive_client="firo-bau")
+        self.assertEqual(g["code"], "client_mismatch")                                      # Drive-Dokument eines anderen Kunden
+        self.assertEqual(WP.guard("create_draft", sp, status="draft", client="spreewald-luftaufnahmen", target_blog_id="174454219", did="OPP-04")["code"], "ok")
+        # Runner-Queue: gleiche OPP-Nummer bei zwei Kunden, jeder Job behält seinen Kunden
+        q = WFm.actions({"OPP-04": {**sp, "wordpress": {"status": "queued", "mode": "CREATE"}}, "firo-bau--OPP-04": fb})
+        got = {(a["doc"], a["client_id"], a["action"]) for a in q}
+        self.assertIn(("OPP-04", "spreewald-luftaufnahmen", "wp_draft"), got)
+        self.assertIn(("firo-bau--OPP-04", "firo-bau", "client_read_only"), got)
+        q = WFm.actions({"OPP-07": fb})                                                     # FIRO-Dokument im Spreewald-Namensraum
+        self.assertEqual(q[0]["action"], "client_mismatch")
+
+    def test_keyword_cache_and_budget_separated(self):
+        import keyword_cache as KC, serp
+        self.assertGreater(len(KC.load("spreewald-luftaufnahmen")), 100)
+        self.assertEqual(KC.load("firo-bau"), {})
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "data", "keyword-cache.csv")))
+        self.assertNotEqual(serp.cache_dir("firo-bau"), serp.cache_dir("spreewald-luftaufnahmen"))
+        self.assertIsNotNone(serp.holds("firo-bau")); self.assertIsNone(serp.holds("spreewald-luftaufnahmen"))
+        b = serp.budget(); self.assertIn("firo-bau", b["clients"]); self.assertTrue(b["clients"]["firo-bau"]["hold"])
+
+    def test_dashboard_client_scoping(self):
+        js = open(os.path.join(ROOT, "dashboard", "public", "app.js"), encoding="utf-8").read()
+        for t in ("wfRef(", "clientOfDoc(", "semsharks.client", "onboardingView(", 'id="client-menu"'.replace('"', "") if False else "client-menu"):
+            self.assertIn(t, js, t)
+        self.assertNotRegex(js, r'collection\("workflow"\)\.doc\(id\)')               # Schreibzugriffe nur über den Kunden-Namensraum
+

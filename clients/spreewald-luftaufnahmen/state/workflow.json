@@ -1,6 +1,6 @@
 {
   "_doc": "Git-Spiegel der Artifact-db-Collection 'workflow' (SSOT ist die db). Vom Agenten nach jedem Workflow-Lauf geschrieben.",
-  "updated": "2026-11-26",
+  "updated": "2026-12-03",
   "items": [
     {
       "id": "OPP-01",
@@ -10,6 +10,7 @@
         "note": "Previous production drafts were created during system testing and removed before productive use. Opportunities reset for approval under the new Research/Strategy workflow."
       },
       "client": "spreewald-luftaufnahmen",
+      "client_id": "spreewald-luftaufnahmen",
       "gate1": {
         "status": "pending",
         "superseded": [
@@ -93,6 +94,7 @@
         "note": "Previous production drafts were created during system testing and removed before productive use. Opportunities reset for approval under the new Research/Strategy workflow."
       },
       "client": "spreewald-luftaufnahmen",
+      "client_id": "spreewald-luftaufnahmen",
       "gate1": {
         "at": "2026-11-24T12:27:46.132Z",
         "cannibalization": {
@@ -210,6 +212,7 @@
         "note": "Previous production drafts were created during system testing and removed before productive use. Opportunities reset for approval under the new Research/Strategy workflow."
       },
       "client": "spreewald-luftaufnahmen",
+      "client_id": "spreewald-luftaufnahmen",
       "gate1": {
         "status": "pending",
         "superseded": [
@@ -293,8 +296,35 @@
         "note": "Previous production drafts were created during system testing and removed before productive use. Opportunities reset for approval under the new Research/Strategy workflow."
       },
       "client": "spreewald-luftaufnahmen",
+      "client_id": "spreewald-luftaufnahmen",
       "gate1": {
-        "status": "pending",
+        "at": "2026-11-26T09:28:55.131Z",
+        "cannibalization": {
+          "choice": "recommendation",
+          "engine_decision": "CREATE + COMPANION",
+          "risk": "high"
+        },
+        "change_set": {
+          "action": "CREATE",
+          "companions": [
+            {
+              "linked_opp": null,
+              "reason": "Generischer Intent muss auf die neue übergeordnete Seite wechseln; die bestehende Seite auf ihren spezifischen Intent schärfen.",
+              "required_changes": [
+                "Title/H1/Description auf den spezifischen Leistungsbegriff schärfen, generische Begriffe (drohnenvermessung berlin, anbieter vermessung drohne berlin) nicht mehr als Hauptziel",
+                "Abschnitt mit Link zur neuen Übersichtsseite (beschreibender Anker)",
+                "FAQ/Abschnitte ohne generische Überschneidung"
+              ],
+              "url": "/drohne-dach-vermessung/"
+            }
+          ],
+          "url": "/drohnenvermessung-berlin-brandenburg/"
+        },
+        "comment": "Wenn Äderungen an einer anderen Seite gemacht werden müssen, bitte deutlichen Hinweis mit verlinkung zu den Änderungen auf diese Seite (Kannibalisierung)",
+        "research_override": false,
+        "research_state": "complete_with_limits",
+        "research_version": 2,
+        "status": "approved",
         "superseded": [
           {
             "at": "2026-11-23T15:09:46.652Z",
@@ -305,9 +335,62 @@
           }
         ]
       },
+      "gate2": {
+        "at": "2026-11-26T13:46:39.422Z",
+        "comment": "ich habe an einigen stellen noch Veränderungen am text vorgenommen.",
+        "status": "approved"
+      },
       "opp_id": "OPP-04",
       "production": {
-        "status": "not_started"
+        "attempt": 1,
+        "block_detail": null,
+        "block_reason": null,
+        "created_at": "2026-11-26T09:33:09Z",
+        "doc_id": "1iqF8GnmX90_jk3-tAhA66xccJMPf8gjW05N5TZSqg3s",
+        "doc_title": "OPP-04 – Drohnenvermessung (Hub) – Entwurf",
+        "doc_url": "https://docs.google.com/document/d/1iqF8GnmX90_jk3-tAhA66xccJMPf8gjW05N5TZSqg3s/edit",
+        "documents": [
+          {
+            "doc_id": "1iqF8GnmX90_jk3-tAhA66xccJMPf8gjW05N5TZSqg3s",
+            "doc_title": "OPP-04 – Drohnenvermessung (Hub) – Entwurf",
+            "doc_url": "https://docs.google.com/document/d/1iqF8GnmX90_jk3-tAhA66xccJMPf8gjW05N5TZSqg3s/edit",
+            "role": "primary",
+            "url": "/drohnenvermessung-berlin-brandenburg/"
+          },
+          {
+            "doc_id": "1V7xbBq1MprrStU0JXgrh5ZNIn4Rv7HLEC7KTXCN4ML8",
+            "doc_title": "OPP-04 – Companion – drohne-dach-vermessung – Optimierung",
+            "doc_url": "https://docs.google.com/document/d/1V7xbBq1MprrStU0JXgrh5ZNIn4Rv7HLEC7KTXCN4ML8/edit",
+            "role": "companion",
+            "url": "/drohne-dach-vermessung/"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-11-26T09:33:13Z",
+            "companion_doc_id": "1V7xbBq1MprrStU0JXgrh5ZNIn4Rv7HLEC7KTXCN4ML8",
+            "doc_id": "1iqF8GnmX90_jk3-tAhA66xccJMPf8gjW05N5TZSqg3s",
+            "event": "draft_created",
+            "note": "Entwurf v1 (Hub) + Companion /drohne-dach-vermessung/",
+            "run_id": "run-20261126-0929-opp04",
+            "version": 1
+          }
+        ],
+        "qa_notes": [
+          "Gate-1-Kommentar umgesetzt: Hinweisblock ganz oben im Hub-Entwurf mit Link auf das Companion-Dokument und die betroffenen Live-Seiten (Dach, Fassade, Startseite); Companion verweist zurück auf den Hub.",
+          "Companion check-draft Exit 0 (keine Fehler/Warnungen).",
+          "Profil §10/Style-Guide §6: keine erfundenen Zahlen, Projekte, Zertifikate; kein 'Jetzt buchen'; Partner ohne Namen.",
+          "Title 55 / Meta 149 Zeichen; H1 mit Haupt-Keyword; Keyword Ownership eingehalten (Dach/Fassade nur als Verweis).",
+          "Vor Gate 2 von Noel zu bestätigen: Genauigkeitswerte (99,4 % / +/- 10 cm, von den Live-Seiten übernommen), Nennung Airteam, Lieferzeit Vermessung.",
+          "Einschränkung Research: SERP nicht geprüft (Budget-Hold), Wettbewerber nur Snippets, generische Queries seit 07/2026 ohne GSC-Impressionen."
+        ],
+        "qa_status": "passed_with_notes",
+        "run_id": "run-20261126-0929-opp04",
+        "started_at": "2026-11-26T09:29:45Z",
+        "status": "draft_ready",
+        "strategy_summary": "CREATE /drohnenvermessung-berlin-brandenburg/ als schlanke Übersichtsseite (Parent) für Dach- und Fassadenvermessung inkl. Auswahlhilfe, Ergebnis (Bericht/3D-Modell), Ablauf, Kosten-Orientierung und klarer Abgrenzung (kein Gelände/Volumen/amtlich). Companion: /drohne-dach-vermessung/ auf Dach-Intent schärfen (Title, Meta, 1 H2, 2 Absätze) + Link auf den Hub.",
+        "updated_at": "2026-11-26T09:33:13Z",
+        "version": 1
       },
       "research_retry": {
         "attempt": 2,
@@ -424,7 +507,9 @@
         }
       },
       "review": {
-        "status": "not_started"
+        "at": "2026-11-26T13:46:39.422Z",
+        "comment": "ich habe an einigen stellen noch Veränderungen am text vorgenommen.",
+        "status": "approved"
       },
       "schema": 1,
       "test_phase": {
@@ -451,8 +536,75 @@
       },
       "title": "Drohnenvermessung (Hub)",
       "trigger": {
-        "requested_at": "2026-11-26T08:48:27.103Z",
-        "result": "Research-Retry abgeschlossen (mit Einschränkungen) – Dossier v2 in der Datenbank gespeichert"
+        "requested_at": "2026-11-26T13:46:42.611Z",
+        "result": "Agentenlauf angestoßen"
+      },
+      "wordpress": {
+        "block_detail": "Runner: WordPress.com ist nicht als Konnektor an der Routine „SEO Autopilot – Workflow-Runner“ hinterlegt. Interaktiver Versuch 26.11. 14:52 UTC vor dem Schreiben abgebrochen (Payload 114.365 Zeichen inline nicht zuverlässig übertragbar) – nichts geschrieben, kein Draft angelegt.",
+        "block_reason": "wp_connector_unavailable",
+        "blocked_at": "2026-11-26T13:47:29Z",
+        "diagnosis": {
+          "account_connector": "WordPress.com verbunden, Authentifizierung gültig",
+          "at": "2026-11-26T14:34:52Z",
+          "cause": "routine_connector_missing",
+          "existing_draft_check": "14:34 UTC erneut geprüft: kein Draft/keine Seite mit Slug drohnenvermessung-berlin-brandenburg; einziger Nicht-Live-Eintrag ist die private Seite „Testumgebung“ (6125) – kein Duplikatrisiko",
+          "interactive_preflight": {
+            "blog_id": "174454219",
+            "checked_at": "2026-11-26T14:34:52Z",
+            "checks": {
+              "connector_available": true,
+              "correct_blog_id": true,
+              "read_write_capabilities": true,
+              "target_site": true,
+              "yoast_abilities": true
+            },
+            "ok": true,
+            "role": "administrator",
+            "site": "https://www.spreewald-luftaufnahmen.de",
+            "template": {
+              "id": 6813,
+              "readable": true,
+              "title": "Landingpage-Vorlage 2026"
+            }
+          },
+          "note": "Read-only in interaktiver Session geprüft; Routine-Preflight erst nach Konnektor-Ergänzung möglich.",
+          "routine_connectors": [
+            "Google_Drive",
+            "Semrush"
+          ],
+          "routine_connectors_now": [
+            "Google_Drive",
+            "Semrush"
+          ],
+          "runner_session_mcp_servers": [
+            "Semrush",
+            "Google_Drive"
+          ]
+        },
+        "draft_version": 0,
+        "mode": "CREATE",
+        "preflight": {
+          "blog_id": "174454219",
+          "connector_available": false,
+          "correct_blog_id": false,
+          "read_write_capabilities": false,
+          "target_site": false,
+          "yoast_abilities": false
+        },
+        "prepared_payload": {
+          "alternation_ok": true,
+          "at": "2026-11-26T14:52:00Z",
+          "chars_elementor_data": 97537,
+          "elements": 130,
+          "firewall_blocked": false,
+          "note": "Inhalt aus Drive-Dokument (Gate 2 freigegeben, inkl. Noels Änderungen) in Vorlage 6813 gemappt; wird vom Runner neu erzeugt",
+          "sections": 17,
+          "trustindex": "2 Script-Widgets durch markierten Platzhalter ersetzt (wie S3)"
+        },
+        "requested_at": "2026-11-26T13:46:39.422Z",
+        "run": null,
+        "started_at": null,
+        "status": "blocked"
       }
     },
     {
@@ -463,6 +615,7 @@
         "note": "Previous production drafts were created during system testing and removed before productive use. Opportunities reset for approval under the new Research/Strategy workflow."
       },
       "client": "spreewald-luftaufnahmen",
+      "client_id": "spreewald-luftaufnahmen",
       "gate1": {
         "status": "pending",
         "superseded": [
